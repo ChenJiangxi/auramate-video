@@ -29,6 +29,7 @@ lib/audit-video.sh --project <工程目录> --video <成片.mp4> --target 40-60
 |---|---|---|
 | ① 脚本 | 单拍时长 / 句长 / `ta` / 钩子具体性 / 末句收品牌 | `check-script.py` |
 | ② 合规 | 封建迷信红线，**有 BLOCK 直接失败** | `check-compliance.py` |
+| ②b 词表+OCR | 平台硬违禁词 / 灰名单 / 片内网址 / 完整生辰，**四个面各扫一遍**（不在 audit 里，单跑） | `redline-scan.sh` |
 | ③ 配音 | 每句非空 / 时长合理 / 不是静音 / 语速 / **是不是占位音** | `verify-audio.sh` |
 | ④ 分镜 | `shots.tsv` 覆盖每一拍；素材存在且**够长** | 内置 |
 | ④b 镜头 | 整片镜头不是同一条路线（起手/方向/推拉/有没有真的动） | `check-motion.py` |
@@ -147,7 +148,7 @@ html/beats/    → 卡片（或 shots.tsv 里编码器写 card）
 
 ```
 topic.md 定 → check-compliance
-clips.json 定 → check-script + check-compliance
+clips.json 定 → check-script + check-compliance + redline-scan.sh --text-only
 配音完 → verify-audio
 出片 → audit-video（全量）
 ```
@@ -159,6 +160,7 @@ clips.json 定 → check-script + check-compliance
 | 症状 | 修法 |
 |---|---|
 | `AUDIT FAIL` 在②合规 | 有 BLOCK，按词表改，见 `skills/compliance-redlines/` |
+| 成片/封面出来后 | **交付前必须再跑一次 `lib/redline-scan.sh --project . --platform <平台>`** —— 抽帧 OCR 查封面大字和片内字幕，audit 查不了这层 |
 | ④ 报「素材从 Ns 起只剩 Xs」 | 换起始点 / 换素材 / `setpts` 放慢 |
 | ⑤ 卡片占比过高 | 换真实素材，见 `skills/real-clip-mashup/` |
 | ⑥ 字幕条数对不上 | 用了 `--skip` / `--no-merge` 就正常；否则查漏行 |
