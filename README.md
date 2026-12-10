@@ -1,12 +1,34 @@
-# auramate-video — 把「做视频」装进 agent
+<p align="center">
+  <img src="docs/demo/demo-16x9.gif" alt="auramate-video 16:9 产品录屏与动作表强调演示" width="840" />
+</p>
 
-一组**可安装、可直接执行**的 skill。装上之后，一个**零 context 的 agent** 能自己
-从选题写到交付包：写脚本、扒素材、录产品界面、配音、烧字幕、出封面、打包，
-并且在每个关口自检。
+<h1 align="center">auramate-video</h1>
 
-不是理论。这是 2026-05 → 2026-08 做了 **60+ 条真实成片**（抖音竖版 / B 站横版 /
-玄学混剪 / 产品演示）被反复打回、返工、验收之后沉淀下来的东西。
-每一条硬规矩背后都对应一次被否掉的版本。
+<p align="center">
+  <strong>把「做视频」装进 Agent —— 从选题脚本、录屏配音到字幕封面的端到端短视频 Skill</strong><br />
+  <sub>Installable short-video production skills for AI agents: scripting, frame-accurate browser capture, TTS, subtitles, covers, and quality gates.</sub>
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/shipped-60%2B%20videos-1f2937?style=flat-square" alt="60+ shipped videos" />
+  <img src="https://img.shields.io/badge/formats-16%3A9%20%7C%209%3A16-0f766e?style=flat-square" alt="16:9 and 9:16" />
+  <img src="https://img.shields.io/badge/agents-Claude%20Code%20%7C%20Codex-6d28d9?style=flat-square" alt="Claude Code & Codex" />
+</p>
+
+<p align="center">
+  <a href="#demo">Demo</a> ·
+  <a href="#十个反直觉的结论都是被打回或者被量出来推翻的">十条经验</a> ·
+  <a href="#agent-装上之后会怎么干">8 阶段管线</a> ·
+  <a href="#我要做-x--读哪几个文件">任务路由</a> ·
+  <a href="#目录">目录</a> ·
+  <a href="#依赖">依赖</a>
+</p>
+
+---
+
+一组**可安装、可直接执行**的 skill。装上之后，一个**零 context 的 agent** 能自己从选题写到交付包：写脚本、扒素材、录产品界面、配音、烧字幕、出封面、打包，并且在每个关口自检。
+
+不是理论。这是 2026-05 → 2026-08 做了 **60+ 条真实成片**（抖音竖版 / B 站横版 / 玄学混剪 / 产品演示）被反复打回、返工、验收之后沉淀下来的东西。每一条硬规矩背后都对应一次被否掉的版本。
 
 ---
 
@@ -16,8 +38,6 @@
 
 **30.6s · 1920×1080 · 真配音 · 全程有声** —— 播放器出不来就
 [直接看 mp4](https://cdn.jsdelivr.net/gh/ChenJiangxi/auramate-video@main/docs/demo/demo-16x9.mp4)。
-
-![demo](docs/demo/demo-16x9.gif)
 
 ### 这条 demo 是怎么来的
 
@@ -240,6 +260,7 @@ CSS 字号一个像素没变。**裁切是取景手段，不是放大手段。**
 | 路径 | 是什么 |
 |---|---|
 | `skills/video-master/` | **总纲**。合规红线 + 硬规矩 + 选题路由 + 8 阶段管线 + 验收清单。**先读这个。** |
+| `skills/mingli-content/` | **命理内容总纲**。泛话题四层结构、价值观内核、标题句式库与命理画面语言。 |
 | `skills/compliance-redlines/` | **合规红线**。命理/玄学题材的违规边界、词表、安全表达框架。优先级最高 |
 | `skills/topic-and-script/` | **选题与脚本**。决定 80% 的那一环：角度库、钩子句式、实测语速、文案模板 |
 | `skills/vertical-shortform/` | 竖版短视频（抖音 / 小红书，1080×1920，40–60s）完整管线 |
