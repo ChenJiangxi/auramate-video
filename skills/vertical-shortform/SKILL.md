@@ -98,7 +98,8 @@ python3 skills/lingban-video-director/scripts/check-craft.py --project <工程�
 
 ## 阶段 ③ 素材 → `footage/`
 
-每段台词都要有对应画面。先从 `docs/visual-style-playbook.md` 选定风格，再列镜头表、找素材：
+每段台词都要有对应画面。可执行模板从 `skills/visual-styles/` 选择；完整选型与制作规则见
+`docs/visual-style-playbook.md`。获批后再列镜头表、找素材：
 
 | clip | 台词要点 | 画面 | 来源 |
 |---|---|---|---|

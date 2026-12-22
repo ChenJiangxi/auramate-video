@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "note": "精选40种风格；executable 有实际模板，reference 仅有选型和制作规则。历史编号只是别名，不是排名。",
+  "styles": [
+    {"slug":"lingban-emotion","legacyId":22,"name":"灵伴情绪短片","category":"emotion","status":"reference"},
+    {"slug":"rain","legacyId":23,"name":"雨夜车窗","category":"emotion","status":"reference"},
+    {"slug":"anisky","legacyId":26,"name":"动画天空","category":"emotion","status":"reference"},
+    {"slug":"watercolor","legacyId":25,"name":"水彩绘本","category":"emotion","status":"reference"},
+    {"slug":"instant","legacyId":24,"name":"拍立得","category":"emotion","status":"reference"},
+    {"slug":"diary","legacyId":28,"name":"手写日记","category":"emotion","status":"reference"},
+    {"slug":"comic-mv","legacyId":33,"name":"条漫MV","category":"emotion","status":"reference"},
+    {"slug":"ivory-line","legacyId":35,"name":"米白线描","category":"emotion","status":"reference"},
+    {"slug":"calligraphy","legacyId":36,"name":"行书语录","category":"emotion","status":"reference"},
+    {"slug":"chibi-pencil","legacyId":37,"name":"Q版彩铅MV","category":"emotion","status":"reference"},
+
+    {"slug":"broadcast","legacyId":7,"name":"赛事转播","category":"benchmark","status":"executable","template":"templates/broadcast"},
+    {"slug":"answer-doodle","legacyId":38,"name":"答题卡涂鸦","category":"benchmark","status":"reference"},
+    {"slug":"paper","legacyId":15,"name":"论文批注","category":"benchmark","status":"reference"},
+    {"slug":"metro","legacyId":17,"name":"地铁线路","category":"benchmark","status":"reference"},
+    {"slug":"dossier","legacyId":6,"name":"调查卷宗","category":"benchmark","status":"reference"},
+    {"slug":"particle-tech","legacyId":19,"name":"粒子科技","category":"benchmark","status":"reference"},
+    {"slug":"gold-cinema","legacyId":20,"name":"金黑电影感","category":"benchmark","status":"reference"},
+    {"slug":"ink-grid","legacyId":21,"name":"墨色网格","category":"benchmark","status":"reference"},
+
+    {"slug":"piying","legacyId":11,"name":"皮影戏","category":"culture","status":"reference"},
+    {"slug":"tang-silhouette","legacyId":41,"name":"唐风剪影","category":"culture","status":"reference"},
+    {"slug":"dunhuang","legacyId":12,"name":"石窟壁画","category":"culture","status":"reference"},
+    {"slug":"nianhua","legacyId":2,"name":"木版年画","category":"culture","status":"executable","template":"templates/nianhua"},
+    {"slug":"museum","legacyId":40,"name":"博物馆展墙","category":"culture","status":"reference"},
+    {"slug":"ink-chibi","legacyId":42,"name":"水墨Q版","category":"culture","status":"reference"},
+    {"slug":"ink-particles","legacyId":44,"name":"宣纸水墨粒子","category":"culture","status":"reference"},
+    {"slug":"oriental-cuts","legacyId":45,"name":"东方意象快剪","category":"culture","status":"reference"},
+
+    {"slug":"oil","legacyId":13,"name":"古典油画","category":"reflective","status":"reference"},
+    {"slug":"mono","legacyId":4,"name":"极简黑白","category":"reflective","status":"executable","template":"templates/mono"},
+    {"slug":"macro","legacyId":31,"name":"微距质感","category":"reflective","status":"reference"},
+
+    {"slug":"clay","legacyId":10,"name":"黏土定格","category":"accessible","status":"reference"},
+    {"slug":"torn-comic","legacyId":32,"name":"手撕漫画","category":"accessible","status":"reference"},
+    {"slug":"iso","legacyId":1,"name":"等距微缩","category":"accessible","status":"reference"},
+    {"slug":"pastel-storybook","legacyId":48,"name":"紫杏彩铅绘本","category":"accessible","status":"reference"},
+    {"slug":"pixel","legacyId":8,"name":"像素对战","category":"accessible","status":"executable","template":"templates/pixel"},
+
+    {"slug":"star-cut","legacyId":51,"name":"明星切片","category":"entertainment","status":"reference"},
+    {"slug":"ai-drama","legacyId":52,"name":"AI漫剧","category":"entertainment","status":"reference"},
+    {"slug":"warm-anime","legacyId":50,"name":"暖色日漫翻页","category":"entertainment","status":"reference"},
+
+    {"slug":"cursor-demo","legacyId":55,"name":"手机光标点讲","category":"product","status":"reference"},
+    {"slug":"screen-capture","legacyId":53,"name":"拍屏实拍感","category":"product","status":"reference"},
+    {"slug":"ai-brand","legacyId":56,"name":"AI品牌片","category":"product","status":"reference"}
+  ]
+}

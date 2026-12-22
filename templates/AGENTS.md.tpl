@@ -54,7 +54,7 @@ cat __REPO__/skills/lingban-video-director/SKILL.md
 | 要做的事 | `cat` 这个 |
 |---|---|
 | 选题 / 写口播稿 | `__REPO__/skills/lingban-video-director/SKILL.md` → `__REPO__/skills/topic-and-script/SKILL.md` |
-| 选择画面风格 | `__REPO__/docs/visual-style-playbook.md` |
+| 选择画面风格 / 使用模板 | `__REPO__/skills/visual-styles/SKILL.md` → `__REPO__/docs/visual-style-playbook.md` |
 | 确认题材能不能做 | `__REPO__/skills/compliance-redlines/SKILL.md` |
 | 竖版短视频完整管线 | `__REPO__/skills/vertical-shortform/SKILL.md` |
 | 扒外部真实切片 | 原创片先读 `__REPO__/skills/lingban-video-director/SKILL.md` 并获批 → `__REPO__/skills/real-clip-mashup/SKILL.md` |

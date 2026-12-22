@@ -122,15 +122,17 @@ find lib tests skills -type d -name __pycache__ -prune -exec rm -rf {} + 2>/dev/
 
 while IFS= read -r f; do
   node --check "$f" 2>/dev/null && ok "$(basename "$f")" || bad "$f node 语法错误"
-done < <(find lib -name '*.mjs' -o -name '*.js' 2>/dev/null | sort)
+done < <(find lib skills/visual-styles/lib \( -name '*.mjs' -o -name '*.js' \) 2>/dev/null | sort)
 
 # ---------------------------------------------------------------- 3.2
 sec "install 三种 target"
 IT="$ROOT/tests/fixtures/inst"; rm -rf "$IT"; mkdir -p "$IT/claude" "$IT/codex"
 if "$ROOT/install.sh" claude "$IT/claude" >/dev/null 2>&1 \
    && [ -d "$IT/claude/.claude/skills/video-master" ] \
-   && [ -f "$IT/claude/.claude/skills/lingban-video-director/scripts/check-production-gate.py" ]; then
-  ok "claude target：skills 与 director 检查脚本完整复制"
+   && [ -f "$IT/claude/.claude/skills/lingban-video-director/scripts/check-production-gate.py" ] \
+   && [ -f "$IT/claude/.claude/skills/visual-styles/lib/render-style.js" ] \
+   && [ -f "$IT/claude/.claude/skills/visual-styles/templates/nianhua/index.html" ]; then
+  ok "claude target：skills、director 检查脚本与视觉模板完整复制"
 else bad "claude target 失败"; fi
 if "$ROOT/install.sh" codex "$IT/codex" >/dev/null 2>&1 && [ -f "$IT/codex/AGENTS.md" ]; then
   if grep -q '__REPO__' "$IT/codex/AGENTS.md"; then bad "AGENTS.md 里还有没替换的占位符"

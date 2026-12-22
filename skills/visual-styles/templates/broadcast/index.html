@@ -1,0 +1,347 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Broadcast visual template</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; width: 100%; height: 100%; background: #02040a; overflow: hidden; }
+    body { display: grid; place-items: center; }
+    #stage { display: block; width: min(100vw, 56.25vh); height: auto; aspect-ratio: 9 / 16; }
+  </style>
+</head>
+<body>
+<canvas id="stage" width="1080" height="1920" aria-label="Broadcast style frame"></canvas>
+<script src="./config.js"></script>
+<script>
+(() => {
+  'use strict';
+  const CFG = window.STYLE_CONFIG;
+  if (!CFG) throw new Error('STYLE_CONFIG is required');
+  const W = 1080, H = 1920, BW = 1260, BH = 2160;
+  const canvas = document.getElementById('stage');
+  canvas.width = W;
+  canvas.height = H;
+  const g = canvas.getContext('2d');
+  const FONT = 'Arial, "PingFang SC", "Microsoft YaHei", sans-serif';
+  let arena, hairPattern, logoImage = null;
+  const flashes = [];
+
+  const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+  const mix = (a, b, q) => a + (b - a) * q;
+  const lin = (t, a, d) => clamp((t - a) / d);
+  const eo = q => 1 - Math.pow(1 - clamp(q), 3);
+  const eio = q => { q = clamp(q); return q < .5 ? 4 * q * q * q : 1 - Math.pow(-2 * q + 2, 3) / 2; };
+  function hash(i, j = 0) {
+    let h = Math.imul((i | 0) ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(j | 0, 0xc2b2ae35);
+    h ^= h >>> 16; h = Math.imul(h, 0x7feb352d); h ^= h >>> 15; h = Math.imul(h, 0x846ca68b); h ^= h >>> 16;
+    return (h >>> 0) / 4294967296;
+  }
+  function rng(seed) {
+    let s = seed | 0;
+    return () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  }
+  function rgb(hex) {
+    const h = hex.replace('#', '');
+    const v = h.length === 3 ? h.split('').map(c => c + c).join('') : h;
+    return [parseInt(v.slice(0, 2), 16), parseInt(v.slice(2, 4), 16), parseInt(v.slice(4, 6), 16)];
+  }
+  function alpha(hex, a) { const c = rgb(hex); return `rgba(${c[0]},${c[1]},${c[2]},${a})`; }
+  function shade(hex, amount) {
+    const c = rgb(hex), target = amount >= 0 ? 255 : 0, q = Math.abs(amount);
+    return `rgb(${c.map(v => Math.round(mix(v, target, q))).join(',')})`;
+  }
+  function layer(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; }
+  function setFont(ctx, size, weight = 700) { ctx.font = `${weight} ${size}px ${FONT}`; }
+  function text(ctx, value, x, y, size, color = CFG.colors.white, align = 'left', weight = 700) {
+    setFont(ctx, size, weight); ctx.textAlign = align; ctx.textBaseline = 'alphabetic'; ctx.fillStyle = color; ctx.fillText(String(value), x, y);
+  }
+  function fitText(ctx, value, x, y, size, maxWidth, color, align = 'left', weight = 800) {
+    let s = size; setFont(ctx, s, weight);
+    while (s > 12 && ctx.measureText(String(value)).width > maxWidth) { s -= 2; setFont(ctx, s, weight); }
+    text(ctx, value, x, y, s, color, align, weight); return s;
+  }
+  function chrome(value, x, y, size, accent, align = 'center') {
+    setFont(g, size, 900); g.textAlign = align; g.textBaseline = 'alphabetic';
+    g.fillStyle = 'rgba(0,0,0,.62)'; g.fillText(String(value), x + size * .018, y + size * .04);
+    const grad = g.createLinearGradient(0, y - size * .86, 0, y + size * .08);
+    const stops = [shade(accent, .96), shade(accent, .65), shade(accent, -.45), shade(accent, .25), '#ffffff', shade(accent, .55)];
+    [0, .40, .50, .61, .84, 1].forEach((p, i) => grad.addColorStop(p, stops[i]));
+    g.fillStyle = grad; g.fillText(String(value), x, y);
+    g.lineWidth = Math.max(1.5, size / 100); g.strokeStyle = 'rgba(255,255,255,.32)'; g.strokeText(String(value), x, y);
+  }
+  function cutPath(ctx, x, y, w, h, c = 24) {
+    const d = Math.min(c, w / 3, h / 3);
+    ctx.beginPath(); ctx.moveTo(x + d, y); ctx.lineTo(x + w, y); ctx.lineTo(x + w, y + h - d);
+    ctx.lineTo(x + w - d, y + h); ctx.lineTo(x, y + h); ctx.lineTo(x, y + d); ctx.closePath();
+  }
+  function hexPath(ctx, x, y, r) {
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; const px = x + Math.cos(a) * r, py = y + Math.sin(a) * r * .92; i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); }
+    ctx.closePath();
+  }
+  function glow(ctx, x, y, r, color, a) {
+    if (r <= 0 || a <= 0) return;
+    const gr = ctx.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, alpha(color, a)); gr.addColorStop(.35, alpha(color, a * .35)); gr.addColorStop(1, alpha(color, 0));
+    ctx.fillStyle = gr; ctx.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  function glass(x, y, w, h, accent = CFG.colors.ice) {
+    g.save(); g.shadowColor = 'rgba(0,0,0,.65)'; g.shadowBlur = 42; g.shadowOffsetY = 20;
+    cutPath(g, x, y, w, h); g.fillStyle = 'rgba(3,6,14,.96)'; g.fill(); g.restore();
+    g.save(); cutPath(g, x, y, w, h); g.clip();
+    let gr = g.createLinearGradient(0, y, 0, y + h); gr.addColorStop(0, alpha(CFG.colors.panelTop, .82)); gr.addColorStop(1, alpha(CFG.colors.panelBottom, .94));
+    g.fillStyle = gr; g.fillRect(x, y, w, h);
+    if (hairPattern) { g.globalAlpha = .45; g.fillStyle = hairPattern; g.fillRect(x, y, w, h); g.globalAlpha = 1; }
+    gr = g.createLinearGradient(0, y, 0, y + Math.min(170, h * .45)); gr.addColorStop(0, 'rgba(255,255,255,.14)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.fillRect(x, y, w, Math.min(170, h * .45));
+    g.fillStyle = alpha(accent, .10); g.fillRect(x, y, 7, h); g.restore();
+    cutPath(g, x, y, w, h); gr = g.createLinearGradient(x, y, x + w, y + h);
+    gr.addColorStop(0, 'rgba(255,255,255,.9)'); gr.addColorStop(.28, alpha(accent, .65)); gr.addColorStop(.72, 'rgba(255,255,255,.08)'); gr.addColorStop(1, 'rgba(255,255,255,.45)');
+    g.lineWidth = 2.5; g.strokeStyle = gr; g.stroke();
+    cutPath(g, x + 7, y + 7, w - 14, h - 14, 18); g.lineWidth = 1; g.strokeStyle = 'rgba(255,255,255,.07)'; g.stroke();
+  }
+  function teamColor(i) { return i === 0 ? CFG.colors.teamA : CFG.colors.teamB; }
+
+  function buildStatics() {
+    const [c, b] = layer(BW, BH), R = rng(CFG.data.seed);
+    let gr = b.createLinearGradient(0, 0, 0, BH); gr.addColorStop(0, CFG.colors.background0); gr.addColorStop(.43, CFG.colors.background1); gr.addColorStop(.62, CFG.colors.background2); gr.addColorStop(1, CFG.colors.background0);
+    b.fillStyle = gr; b.fillRect(0, 0, BW, BH);
+    b.strokeStyle = alpha(CFG.colors.muted, .09); b.lineWidth = 3;
+    for (let x = -60; x < BW; x += 76) { b.beginPath(); b.moveTo(x, 160); b.lineTo(x + 76, 205); b.lineTo(x + 152, 160); b.stroke(); }
+    for (let row = 0; row < 42; row++) {
+      const k = row / 41, y = 450 + Math.pow(k, 1.1) * 770, size = 1.4 + k * 3.4;
+      for (let x = 0; x < BW; x += size * (2.5 + R())) {
+        if (R() < .08) continue;
+        const yy = y - 100 * Math.pow((x - BW / 2) / (BW / 2), 2) + (R() - .5) * size;
+        b.fillStyle = alpha(R() < .42 ? CFG.colors.crowdWarm : CFG.colors.crowdCool, .08 + R() * .30);
+        b.beginPath(); b.arc(x, yy, size, 0, Math.PI * 2); b.fill();
+        if (flashes.length < 280 && R() < .045) flashes.push([x, yy, size]);
+      }
+    }
+    gr = b.createLinearGradient(0, 1240, 0, BH); gr.addColorStop(0, CFG.colors.background2); gr.addColorStop(.25, CFG.colors.floor); gr.addColorStop(1, CFG.colors.background0);
+    b.fillStyle = gr; b.fillRect(0, 1240, BW, BH - 1240);
+    b.strokeStyle = alpha(CFG.colors.ice, .07); b.lineWidth = 2;
+    for (let i = -12; i <= 12; i++) { b.beginPath(); b.moveTo(BW / 2 + i * 25, 1240); b.lineTo(BW / 2 + i * 180, BH); b.stroke(); }
+    for (let i = 1; i < 9; i++) { const y = 1240 + (BH - 1240) * Math.pow(i / 9, 1.8); b.beginPath(); b.moveTo(0, y); b.lineTo(BW, y); b.stroke(); }
+    for (const x of [250, 1010]) { glow(b, x, 260, 420, CFG.colors.ice, .18); glow(b, x, 260, 150, CFG.colors.white, .30); }
+    glow(b, 1100, 1070, 560, CFG.colors.coral, .08); glow(b, 100, 830, 500, CFG.colors.ice, .08);
+    arena = c;
+    const [hc, hg] = layer(512, 96), HR = rng(CFG.data.seed + 5);
+    for (let i = 0; i < 220; i++) { hg.fillStyle = HR() < .5 ? `rgba(255,255,255,${.015 + HR() * .04})` : `rgba(0,0,0,${.025 + HR() * .06})`; hg.fillRect(HR() * 512, HR() * 96, 40 + HR() * 240, 1); }
+    hairPattern = g.createPattern(hc, 'repeat');
+  }
+  function drawBackground(t) {
+    const z = 1.025 + .012 * Math.sin(t * .31), ox = Math.sin(t * .27) * 18, oy = Math.cos(t * .23) * 10;
+    g.save(); g.translate(W / 2 + ox, H / 2 + oy); g.scale(z, z); g.translate(-BW / 2, -BH / 2); g.drawImage(arena, 0, 0);
+    g.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 4; i++) {
+      const x = [250, 1010, 500, 760][i], y = i < 2 ? 260 : 150, a = (i % 2 ? -.32 : .32) + Math.sin(t * .45 + i) * .08;
+      const len = 1500, dx = Math.sin(a), dy = Math.cos(a), gr = g.createLinearGradient(x, y, x + dx * len, y + dy * len);
+      gr.addColorStop(0, alpha(CFG.colors.ice, .09)); gr.addColorStop(1, alpha(CFG.colors.ice, 0)); g.fillStyle = gr;
+      g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.sin(a - .07) * len, y + Math.cos(a - .07) * len); g.lineTo(x + Math.sin(a + .07) * len, y + Math.cos(a + .07) * len); g.closePath(); g.fill();
+    }
+    const slot = Math.floor(t * 12), fade = 1 - (t * 12 - slot);
+    flashes.forEach(([x, y, s], i) => { if (hash(i, slot) > .987) glow(g, x, y, 18 + s * 5, CFG.colors.white, .65 * fade); });
+    g.restore();
+    g.save(); g.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 24; i++) {
+      const speed = 10 + hash(i, 2) * 24, x = ((hash(i, 3) * 1200 + t * speed) % 1200) - 60, y = 260 + hash(i, 4) * 1250 + Math.sin(t * .6 + i) * 20;
+      glow(g, x, y, 5 + hash(i, 5) * 13, i % 3 ? CFG.colors.ice : CFG.colors.coral, .05 + hash(i, 6) * .08);
+    }
+    g.restore();
+    const v = g.createRadialGradient(W / 2, H * .43, 260, W / 2, H * .48, 1200); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.70)'); g.fillStyle = v; g.fillRect(0, 0, W, H);
+  }
+
+  function scoresAt(t) {
+    const values = CFG.data.initialScores.slice();
+    CFG.data.events.forEach(e => { if (t >= e.at) values[e.team] += e.points * eo(lin(t, e.at, .42)); });
+    return values;
+  }
+  function roundScoresAt(t, index) {
+    const scene = CFG.scenes[index], values = [0, 0]; if (!scene) return values;
+    CFG.data.events.forEach(e => { if (e.at >= scene.start && e.at < scene.end && t >= e.at) values[e.team] += e.points * eo(lin(t, e.at, .42)); });
+    return values;
+  }
+  function latestEvent(t) { let found = null; CFG.data.events.forEach(e => { if (t >= e.at) found = e; }); return found; }
+  function finalResult() {
+    const s = scoresAt(CFG.duration), winner = s[0] === s[1] ? -1 : (s[0] > s[1] ? 0 : 1), margin = Math.round(Math.abs(s[0] - s[1]));
+    return { scores: s, winner, margin };
+  }
+  function drawHeader(scene) {
+    g.fillStyle = alpha(CFG.colors.coral, .95); cutPath(g, 62, 72, 132, 50, 12); g.fill(); text(g, CFG.text.live, 128, 106, 27, CFG.colors.white, 'center', 900);
+    text(g, CFG.text.venue, 216, 105, 22, CFG.colors.muted, 'left', 600);
+    fitText(g, scene.kicker, 62, 178, 25, 950, CFG.colors.ice, 'left', 800);
+    fitText(g, scene.title, 62, 244, 58, 960, CFG.colors.white, 'left', 900);
+    fitText(g, scene.subtitle, 62, 290, 25, 950, CFG.colors.muted, 'left', 500);
+  }
+  function drawTeamBadge(x, y, r, teamIndex) {
+    const col = teamColor(teamIndex); g.save(); g.shadowColor = col; g.shadowBlur = 26;
+    hexPath(g, x, y, r); const gr = g.createLinearGradient(0, y - r, 0, y + r); gr.addColorStop(0, shade(col, .25)); gr.addColorStop(.45, CFG.colors.panelTop); gr.addColorStop(1, CFG.colors.panelBottom); g.fillStyle = gr; g.fill(); g.restore();
+    hexPath(g, x, y, r); g.lineWidth = 5; g.strokeStyle = col; g.stroke(); hexPath(g, x, y, r - 12); g.lineWidth = 1.5; g.strokeStyle = 'rgba(255,255,255,.28)'; g.stroke();
+    chrome(CFG.data.teams[teamIndex].short, x, y + r * .43, r * 1.18, col);
+  }
+  function drawScoreTeam(x, y, teamIndex, value, large = false) {
+    const col = teamColor(teamIndex), scoreSize = large ? 210 : 178;
+    drawTeamBadge(x, y, large ? 62 : 54, teamIndex);
+    fitText(g, CFG.data.teams[teamIndex].name, x, y + 132, 40, 350, col, 'center', 800);
+    chrome(Math.floor(value + 1e-6), x, y + (large ? 360 : 330), scoreSize, col);
+    text(g, CFG.text.points, x, y + (large ? 405 : 372), 25, CFG.colors.muted, 'center', 700);
+    const w = 340, bh = 16, q = clamp(value / CFG.data.scoreMax);
+    cutPath(g, x - w / 2, y + (large ? 438 : 405), w, bh, 6); g.fillStyle = alpha(CFG.colors.dim, .24); g.fill();
+    if (q > 0) { cutPath(g, x - w / 2, y + (large ? 438 : 405), Math.max(10, w * q), bh, 6); const gr = g.createLinearGradient(x - w / 2, 0, x + w / 2, 0); gr.addColorStop(0, shade(col, -.35)); gr.addColorStop(1, col); g.fillStyle = gr; g.fill(); }
+  }
+  function drawRoundCards(t) {
+    text(g, CFG.text.roundSummary, 64, 1068, 25, CFG.colors.muted, 'left', 700);
+    CFG.data.rounds.forEach((round, i) => {
+      const x = 60 + i * 326, y = 1100, w = 300, active = t >= CFG.scenes[i].start, complete = t >= CFG.scenes[i].end;
+      glass(x, y, w, 250, i === 0 ? CFG.colors.ice : (i === 1 ? CFG.colors.coral : CFG.colors.ticker));
+      text(g, round.label, x + 24, y + 48, 25, CFG.colors.white, 'left', 800);
+      const values = !active ? null : (complete ? round.values : roundScoresAt(t, i));
+      values || [0, 0];
+      for (let team = 0; team < 2; team++) {
+        const yy = y + 105 + team * 72, col = teamColor(team);
+        text(g, CFG.data.teams[team].short, x + 26, yy + 12, 30, col, 'left', 900);
+        text(g, values ? Math.floor(values[team] + 1e-6) : CFG.text.pending, x + 270, yy + 12, 34, col, 'right', 900);
+        g.fillStyle = alpha(CFG.colors.dim, .25); g.fillRect(x + 62, yy - 4, 130, 12);
+        if (values) { g.fillStyle = col; g.fillRect(x + 62, yy - 4, 130 * clamp(values[team] / CFG.data.replayMax), 12); }
+      }
+    });
+  }
+  function drawTimeline(t) {
+    const x = 76, y = 1490, w = 928;
+    text(g, CFG.text.scoreAxis, x, y - 58, 22, CFG.colors.muted, 'left', 600);
+    g.fillStyle = alpha(CFG.colors.dim, .38); g.fillRect(x, y, w, 4);
+    CFG.data.events.forEach((e, i) => {
+      const ex = x + w * e.at / CFG.duration, on = t >= e.at, col = teamColor(e.team);
+      g.fillStyle = on ? col : alpha(CFG.colors.dim, .65); g.beginPath(); g.arc(ex, y + 2, on ? 10 : 7, 0, Math.PI * 2); g.fill();
+      if (on && t - e.at < .55) glow(g, ex, y + 2, 50, col, .35 * (1 - (t - e.at) / .55));
+      text(g, `+${e.points}`, ex, y + (i % 2 ? 48 : -22), 20, on ? col : CFG.colors.dim, 'center', 800);
+    });
+    const px = x + w * clamp(t / CFG.duration); g.fillStyle = CFG.colors.white; g.fillRect(px - 2, y - 18, 4, 42);
+  }
+  function drawLive(scene, t) {
+    const values = scoresAt(t), event = latestEvent(t);
+    glass(54, 340, 972, 650);
+    text(g, CFG.text.scoreboard, 540, 402, 28, CFG.colors.muted, 'center', 800);
+    drawScoreTeam(308, 520, 0, values[0]); drawScoreTeam(772, 520, 1, values[1]);
+    chrome(CFG.text.vs, 540, 680, 62, CFG.colors.white);
+    g.fillStyle = alpha(CFG.colors.dim, .28); g.fillRect(116, 958, 848, 2);
+    fitText(g, event ? event.note : scene.status, 540, 952, 24, 830, event ? teamColor(event.team) : CFG.colors.muted, 'center', 600);
+    drawRoundCards(t); drawTimeline(t);
+  }
+  function drawReplay(scene, t) {
+    glass(54, 340, 972, 890);
+    text(g, CFG.text.replay, 92, 410, 30, CFG.colors.ice, 'left', 900);
+    CFG.data.teams.forEach((team, i) => { const x = 690 + i * 150; g.fillStyle = teamColor(i); g.fillRect(x, 386, 28, 10); text(g, team.name, x + 38, 402, 22, teamColor(i), 'left', 700); });
+    CFG.data.rounds.forEach((round, i) => {
+      const y = 510 + i * 230, reveal = eo(lin(t, scene.start + .25 + i * .20, .65));
+      text(g, round.label, 92, y + 50, 28, CFG.colors.white, 'left', 800);
+      for (let team = 0; team < 2; team++) {
+        const yy = y + 26 + team * 74, value = round.values[team] * reveal, col = teamColor(team), bw = 600;
+        text(g, CFG.data.teams[team].short, 96, yy + 24, 26, col, 'left', 900);
+        g.fillStyle = alpha(CFG.colors.dim, .22); g.fillRect(164, yy, bw, 34);
+        const gr = g.createLinearGradient(164, 0, 164 + bw, 0); gr.addColorStop(0, shade(col, -.45)); gr.addColorStop(1, col);
+        g.fillStyle = gr; g.fillRect(164, yy, bw * clamp(value / CFG.data.replayMax), 34);
+        g.fillStyle = 'rgba(255,255,255,.24)'; g.fillRect(164, yy, bw * clamp(value / CFG.data.replayMax), 4);
+        chrome(Math.round(value), 930, yy + 36, 42, col);
+      }
+    });
+    glass(54, 1280, 972, 280, CFG.colors.ticker);
+    text(g, CFG.text.judge, 90, 1340, 25, CFG.colors.ticker, 'left', 900);
+    scene.note.forEach((line, i) => {
+      const count = Math.max(0, Math.floor((t - scene.noteAt - i * .30) * 28));
+      fitText(g, line.slice(0, Math.min(line.length, count)), 90, 1410 + i * 58, 29, 880, CFG.colors.white, 'left', 600);
+    });
+  }
+  function drawFinal(scene, t) {
+    const values = scoresAt(t), result = finalResult(), decided = t >= CFG.data.resultAt;
+    glass(54, 340, 972, 650, decided ? CFG.colors.ticker : CFG.colors.ice);
+    text(g, CFG.text.finalBoard, 540, 408, 30, CFG.colors.muted, 'center', 800);
+    drawScoreTeam(308, 510, 0, values[0], true); drawScoreTeam(772, 510, 1, values[1], true);
+    chrome(CFG.text.vs, 540, 690, 62, CFG.colors.white);
+    glass(54, 1080, 972, 480, decided ? CFG.colors.ticker : CFG.colors.dim);
+    text(g, decided ? CFG.text.resultReady : CFG.text.decisionPending, 540, 1150, 25, decided ? CFG.colors.ticker : CFG.colors.muted, 'center', 800);
+    if (decided && result.winner >= 0) {
+      const line = CFG.text.resultLine.replace('{winner}', CFG.data.teams[result.winner].name).replace('{margin}', result.margin);
+      fitText(g, line, 540, 1255, 56, 880, teamColor(result.winner), 'center', 900);
+    } else if (decided) {
+      fitText(g, CFG.text.tied, 540, 1255, 56, 880, CFG.colors.ticker, 'center', 900);
+    } else {
+      const event = latestEvent(t); fitText(g, event ? event.note : scene.subtitle, 540, 1255, 32, 850, event ? teamColor(event.team) : CFG.colors.muted, 'center', 700);
+    }
+    fitText(g, CFG.text.resultSubline, 540, 1320, 25, 850, CFG.colors.muted, 'center', 500);
+    CFG.data.rounds.forEach((round, i) => {
+      const x = 194 + i * 346;
+      text(g, round.label, x, 1410, 23, CFG.colors.muted, 'center', 700);
+      text(g, `${round.values[0]} : ${round.values[1]}`, x, 1480, 48, CFG.colors.white, 'center', 900);
+    });
+  }
+  function drawTicker(t) {
+    const y = 1650, h = 104, laneX = 278, laneW = 720, step = 2.8;
+    glass(54, y, 972, h, CFG.colors.ticker);
+    g.fillStyle = alpha(CFG.colors.ticker, .14); g.fillRect(70, y + 8, 188, h - 16);
+    g.fillStyle = alpha(CFG.colors.ticker, .36); g.fillRect(263, y + 20, 2, h - 40);
+    fitText(g, CFG.text.tickerLabel, 76, y + 65, 24, 172, CFG.colors.ticker, 'left', 900);
+    const items = CFG.data.ticker.length ? CFG.data.ticker : [CFG.disclaimer];
+    const position = Math.max(0, t) / step, index = Math.floor(position) % items.length, local = position - Math.floor(position);
+    const q = eio(clamp((local - .82) / .18)), current = items[index], next = items[(index + 1) % items.length];
+    g.save(); g.beginPath(); g.rect(laneX, y + 10, laneW, h - 20); g.clip();
+    g.globalAlpha = 1 - q; fitText(g, current, laneX + laneW / 2, y + 65 - q * 42, 25, laneW - 28, CFG.colors.white, 'center', 600);
+    if (q > 0) { g.globalAlpha = q; fitText(g, next, laneX + laneW / 2, y + 107 - q * 42, 25, laneW - 28, CFG.colors.white, 'center', 600); }
+    g.restore();
+  }
+  function drawBrand() {
+    const brand = CFG.brand; setFont(g, 26, 800); const tw = g.measureText(brand.text).width;
+    const ih = 44, iw = logoImage ? Math.min(74, ih * logoImage.naturalWidth / logoImage.naturalHeight) : 48;
+    const total = iw + 16 + tw, left = 1018 - total;
+    g.fillStyle = 'rgba(3,7,17,.72)'; cutPath(g, left - 16, 34, total + 32, 70, 18); g.fill(); g.lineWidth = 1.5; g.strokeStyle = alpha(CFG.colors.ice, .35); g.stroke();
+    if (logoImage) {
+      const dw = ih * logoImage.naturalWidth / logoImage.naturalHeight, dx = left + (iw - dw) / 2;
+      g.drawImage(logoImage, dx, 47, dw, ih);
+    } else {
+      hexPath(g, left + 24, 69, 23); g.fillStyle = alpha(CFG.colors.ice, .18); g.fill(); g.lineWidth = 2; g.strokeStyle = CFG.colors.ice; g.stroke();
+      text(g, brand.mark, left + 24, 79, 27, CFG.colors.white, 'center', 900);
+    }
+    text(g, brand.text, left + iw + 16, 80, 26, CFG.colors.white, 'left', 800);
+  }
+  function drawDisclaimer() {
+    g.fillStyle = 'rgba(2,4,10,.72)'; cutPath(g, 70, 1780, 940, 78, 18); g.fill();
+    fitText(g, CFG.disclaimer, 540, 1829, 21, 880, CFG.colors.muted, 'center', 600);
+  }
+  function drawTransition(scene, index, t) {
+    if (index <= 0) return;
+    const q = lin(t, scene.start, .45); if (q <= 0 || q >= 1) return;
+    const x = mix(-500, W + 500, eio(q)); g.save(); g.globalCompositeOperation = 'lighter';
+    const gr = g.createLinearGradient(x - 170, 0, x + 170, 0); gr.addColorStop(0, alpha(CFG.colors.ice, 0)); gr.addColorStop(.5, alpha(CFG.colors.ice, .24)); gr.addColorStop(1, alpha(CFG.colors.ice, 0));
+    g.fillStyle = gr; g.beginPath(); g.moveTo(x - 170 + 300, 0); g.lineTo(x + 170 + 300, 0); g.lineTo(x + 170 - 300, H); g.lineTo(x - 170 - 300, H); g.closePath(); g.fill();
+    g.fillStyle = alpha(CFG.colors.white, .6 * Math.sin(q * Math.PI)); g.beginPath(); g.moveTo(x + 300, 0); g.lineTo(x + 314, 0); g.lineTo(x - 286, H); g.lineTo(x - 300, H); g.closePath(); g.fill(); g.restore();
+  }
+  function sceneAt(t) {
+    let index = CFG.scenes.findIndex((s, i) => t >= s.start && (t < s.end || i === CFG.scenes.length - 1));
+    if (index < 0) index = t < CFG.scenes[0].start ? 0 : CFG.scenes.length - 1;
+    return [CFG.scenes[index], index];
+  }
+  async function loadLogo(path) {
+    if (!path) return null;
+    if (/^(?:[a-z][a-z\d+.-]*:|\/|\\)/i.test(path)) throw new Error('brand.logo must be a local relative path');
+    return new Promise((resolve, reject) => { const img = new Image(); img.onload = () => resolve(img); img.onerror = () => reject(new Error('brand.logo could not be loaded')); img.src = path; });
+  }
+  const ready = (async () => { await document.fonts.ready; logoImage = await loadLogo(CFG.brand.logo); buildStatics(); })();
+  async function render(t) {
+    await ready;
+    const time = clamp(Number.isFinite(t) ? t : 0, 0, CFG.duration), [scene, index] = sceneAt(time);
+    g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.filter = 'none'; g.clearRect(0, 0, W, H);
+    drawBackground(time);
+    g.save(); const enter = eo(lin(time, scene.start, .55)); g.translate(0, (1 - enter) * 34); g.globalAlpha = .25 + .75 * enter;
+    drawHeader(scene);
+    if (scene.kind === 'replay') drawReplay(scene, time); else if (scene.kind === 'final') drawFinal(scene, time); else drawLive(scene, time);
+    g.restore(); drawTransition(scene, index, time);
+    if (time < .55) { g.fillStyle = `rgba(0,0,0,${.88 * (1 - eo(time / .55))})`; g.fillRect(0, 0, W, H); }
+    drawTicker(time); drawBrand(); drawDisclaimer();
+  }
+  window.STYLE = { width: W, height: H, outputWidth: 1080, outputHeight: 1920, duration: CFG.duration, ready, render };
+})();
+</script>
+</body>
+</html>

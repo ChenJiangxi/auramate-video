@@ -215,7 +215,7 @@ CSS 字号一个像素没变。**裁切是取景手段，不是放大手段。**
 ③ 草案审批 → clips.json + approval.json
    ⤷ 送审前  check-craft.py + check-script.py + check-humanness.py + 文字合规
    ⤷ 用户批准 单篇双 SHA-256；系列免逐集审批须明确授权
-④ 风格素材 → docs/visual-style-playbook.md → shots.tsv + footage/
+④ 风格素材 → skills/visual-styles + docs/visual-style-playbook.md → shots.tsv + footage/
 ⑤ 配音     → audio/cNN.mp3 gen-voice 强制 production gate，实际朗读 say
 ⑥ 合成     → *-nosub.mp4   逐拍编码 → 拼接（转场落在句末停顿里）→ 拼音轨 → mux
 ⑦ 字幕封面 → *-v1.mp4 + cover.png；text 管字幕，标题与正文同一主旨
@@ -239,7 +239,7 @@ CSS 字号一个像素没变。**裁切是取景手段，不是放大手段。**
 | **做一条抖音竖版片** | `skills/video-master/` → `skills/lingban-video-director/` → `skills/topic-and-script/` → `docs/visual-style-playbook.md` → `skills/vertical-shortform/` |
 | **只是想先跑通看看** | 上面「卡模板长什么样」那段命令 → `references/zero-context-walkthrough.md`（合成 fixture 仅演示管线） |
 | **想选题 / 写口播稿** | `skills/lingban-video-director/`（类型、完整稿、审批与检查）→ `skills/topic-and-script/`（角度库 + 表达技巧 + 语速 + 人味儿） |
-| **选择画面风格** | `docs/visual-style-playbook.md`（现行精选 40 种、题材路由、制作规则与渲染坑） |
+| **选择画面风格** | `skills/visual-styles/`（4 套可执行模板 + 40 种机器目录）→ `docs/visual-style-playbook.md`（完整选型与制作规则） |
 | **确认这题材能不能做** | `skills/compliance-redlines/`（先过这关，再谈别的） |
 | **扒外部真实素材** | `skills/lingban-video-director/`（原创片先获批）→ `skills/real-clip-mashup/` → `lib/fetch-clip.sh` → `lib/fit-vertical.sh` |
 | **录自家产品界面** | `skills/lingban-video-director/`（原创片先获批）→ `skills/product-demo/` → `lib/rec-frames.js`（高像素 + 光标 + 动作表 + 强调；16:9 加 `--desktop`）→ `lib/check-rhythm.py`（**录完先量节奏**）→ `lib/motion.sh`（推拉）→ `lib/wrap-chrome.sh`（仅平台明确允许 URL 时） |
@@ -263,7 +263,8 @@ CSS 字号一个像素没变。**裁切是取景手段，不是放大手段。**
 |---|---|
 | `skills/video-master/` | **总纲**。合规红线 + 硬规矩 + 选题路由 + 8 阶段管线 + 验收清单。**先读这个。** |
 | `skills/lingban-video-director/` | **写稿与审批工作流**。类型判断、完整 `script.md`、`clips.json` 草案、封面首句检查、单篇双指纹／系列授权、配音前硬检查 |
-| `docs/visual-style-playbook.md` | **画面风格手册**。现行精选 40 种、七类题材路由、已验证做法、品牌与全尺寸画面检查 |
+| `skills/visual-styles/` | **可执行画面模板**。木版年画、极简黑白、赛事转播、像素对战；配置驱动 + 统一静帧／MP4 渲染 + 40 种实现状态目录 |
+| `docs/visual-style-playbook.md` | **画面风格手册**。精选 40 种、七类题材路由、已验证做法、品牌与全尺寸画面检查 |
 | `skills/mingli-content/` | **命理内容总纲**。泛话题四层结构、价值观内核、标题句式库与命理画面语言。 |
 | `skills/compliance-redlines/` | **合规红线**。命理/玄学题材的违规边界、词表、安全表达框架。优先级最高 |
 | `skills/topic-and-script/` | **选题与表达技巧**。角度库、钩子候选、逻辑链、实测语速、文案模板；审批顺序以 director 为准 |
@@ -322,10 +323,13 @@ CSS 字号一个像素没变。**裁切是取景手段，不是放大手段。**
 
 ## 还没验证的部分（诚实留档）
 
-**当前未验证的有两类：**
+**当前未验证的有三类：**
 1. 克隆音（`voice_id` 私有）没测过，只实测过三个系统音色的语速。
 2. 2026-12-22 新接入的完整稿审批、音频与字幕指纹、fixture／原声审计分支与 logo 合成，已完成静态集成审查，
    但尚未跑这个版本的全量验证或真实 TTS；不能把下面的历史验证记录当作这些新改动的验收。
+3. `skills/visual-styles/` 四套模板已各渲染静帧和短 MP4，并通过 ffprobe；另外检查了特殊字符路径与长中文换行。
+   真实工程接线、完整时间轴和官方 logo 资产接入尚未做当前仓库内验证。
+
 拿到能用的 `voice_id` 之后，量完把值回填进 `skills/topic-and-script/` 的语速表。
 
 已经在真实条件下验过的：

@@ -45,7 +45,8 @@ presenter_male @1.30（6.35 字/秒·含标点）：  45s ≈ 285 字   60s ≈ 
 
 写稿先走 **`skills/lingban-video-director/`** 确定类型、完整稿和审批顺序，再用
 **`skills/topic-and-script/`** 的角度库与表达技巧。获批后再按「主要画面从哪来」选执行 skill。
-画面风格从 **`docs/visual-style-playbook.md`** 选择，风格不能反过来打断文稿逻辑。
+获批后按「主要画面从哪来」选执行 skill。可执行画面模板在 **`skills/visual-styles/`**；
+完整风格选型与制作规则在 **`docs/visual-style-playbook.md`**，风格不能反过来打断文稿逻辑。
 
 | 主要画面来源 | 走这个 skill | 典型选题 |
 |---|---|---|
@@ -69,6 +70,7 @@ presenter_male @1.30（6.35 字/秒·含标点）：  45s ≈ 285 字   60s ≈ 
 |---|---|
 | `skills/lingban-video-director/` | 任何原创写稿、拆 `clips.json`、新增旁白、分镜或 TTS 之前 |
 | `skills/topic-and-script/` | 选题角度、叙述技巧、语速与平台文案 |
+| `skills/visual-styles/` | 获批后使用可执行画面模板，或查 40 种风格的实现状态 |
 | `docs/visual-style-playbook.md` | 获批后选择画面风格、制作小样与检查品牌／安全区 |
 | `skills/tts-voiceover/` | 配音，时间轴的源头 |
 | `skills/subtitles/` | 烧字幕 |
@@ -90,7 +92,7 @@ presenter_male @1.30（6.35 字/秒·含标点）：  45s ≈ 285 字   60s ≈ 
   ⤷ 草案     text=字幕，say=朗读；按顺序完整覆盖正文，不做分镜或素材
   ⤷ 送审前   check-craft.py + check-script.py + check-humanness.py + 文字合规
   ⤷ 用户批准 单篇双 SHA-256；系列免逐集审批须用户明确授权
-④ 风格素材 → docs/visual-style-playbook.md → shots.tsv + footage/
+④ 风格素材 → skills/visual-styles + docs/visual-style-playbook.md → shots.tsv + footage/
 ⑤ 配音     → audio/cNN.mp3 gen-voice 强制 production gate，实际朗读 say
 ⑥ 合成     → *-nosub.mp4   逐拍编码 → concat → 拼音轨 → mux
 ⑦ 字幕封面 → *-v1.mp4 + cover.png；标题、首句与正文回答同一问题

@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Pixel visual template</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; width: 100%; height: 100%; background: #0c0a18; overflow: hidden; }
+    body { display: grid; place-items: center; }
+    #stage { display: block; width: min(100vw, 56.25vh); height: auto; aspect-ratio: 9 / 16; image-rendering: pixelated; }
+  </style>
+</head>
+<body>
+<canvas id="stage" width="1080" height="1920" aria-label="Pixel style frame"></canvas>
+<script src="./config.js"></script>
+<script>
+(() => {
+  'use strict';
+  const CFG = window.STYLE_CONFIG;
+  if (!CFG) throw new Error('STYLE_CONFIG is required');
+  const W = 270, H = 480, SCALE = 4;
+  const stage = document.getElementById('stage'), out = stage.getContext('2d');
+  stage.width = 1080; stage.height = 1920;
+  const low = document.createElement('canvas'); low.width = W; low.height = H;
+  const g = low.getContext('2d'); g.imageSmoothingEnabled = false;
+  const FONT = 'Arial, "PingFang SC", "Microsoft YaHei", sans-serif';
+  const textCache = new Map(), BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+  let logoImage = null;
+
+  const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+  const lin = (t, a, d) => clamp((t - a) / d);
+  const eo = q => 1 - Math.pow(1 - clamp(q), 3);
+  const eio = q => { q = clamp(q); return q < .5 ? 4 * q * q * q : 1 - Math.pow(-2 * q + 2, 3) / 2; };
+  function hash(i, j = 0) {
+    let h = Math.imul((i | 0) ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(j | 0, 0xc2b2ae35);
+    h ^= h >>> 16; h = Math.imul(h, 0x7feb352d); h ^= h >>> 15; h = Math.imul(h, 0x846ca68b); h ^= h >>> 16;
+    return (h >>> 0) / 4294967296;
+  }
+  const bay = (x, y) => (BAYER[(y & 3) * 4 + (x & 3)] + .5) / 16;
+  function R(x, y, w, h, color) { g.fillStyle = color; g.fillRect(Math.round(x), Math.round(y), Math.max(0, Math.round(w)), Math.max(0, Math.round(h))); }
+  function canvasOf(w, h) { const c = document.createElement('canvas'); c.width = Math.max(1, Math.ceil(w)); c.height = Math.max(1, Math.ceil(h)); const x = c.getContext('2d'); x.imageSmoothingEnabled = false; return [c, x]; }
+  function font(size, bold) { return `${bold === false ? 600 : 800} ${size}px "Courier New", "PingFang SC", "Microsoft YaHei", monospace`; }
+  function sprite(value, size, color, options = {}) {
+    const s = String(value), bold = options.bold !== false, outline = options.outline === undefined ? CFG.colors.ink : options.outline;
+    const key = `${s}|${size}|${color}|${bold}|${outline}`;
+    if (textCache.has(key)) return textCache.get(key);
+    const [mc, mx] = canvasOf(4, 4); mx.font = font(size, bold);
+    const adv = Math.max(1, Math.ceil(mx.measureText(s).width)), w = adv + 4, h = Math.ceil(size * 1.4) + 5;
+    const [mask, m] = canvasOf(w, h); m.font = font(size, bold); m.textBaseline = 'alphabetic'; m.fillStyle = '#ffffff'; m.fillText(s, 2, size + 2);
+    const id = m.getImageData(0, 0, w, h);
+    for (let i = 0; i < id.data.length; i += 4) { const on = id.data[i + 3] >= 104; id.data[i] = id.data[i + 1] = id.data[i + 2] = 255; id.data[i + 3] = on ? 255 : 0; }
+    m.putImageData(id, 0, 0);
+    function tint(fill) { const [c, x] = canvasOf(w, h); x.drawImage(mask, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = fill; x.fillRect(0, 0, w, h); return c; }
+    const [c, x] = canvasOf(w + 4, h + 4);
+    if (outline) { const edge = tint(outline); [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, 1]].forEach(([dx, dy]) => x.drawImage(edge, 2 + dx, 2 + dy)); }
+    x.drawImage(tint(color), 2, 2);
+    const result = { c, adv, w: c.width, h: c.height }; textCache.set(key, result); return result;
+  }
+  function TX(value, x, y, size, color = CFG.colors.white, options = {}) {
+    if (value === '' || value == null) return 0;
+    const s = sprite(value, size, color, options); let dx = x;
+    if (options.align === 'center') dx -= s.adv / 2; else if (options.align === 'right') dx -= s.adv;
+    g.drawImage(s.c, Math.round(dx - 4), Math.round(y - 3)); return s.adv;
+  }
+  function TW(value, size, options = {}) { return sprite(value, size, CFG.colors.white, { ...options, outline: null }).adv; }
+  function fitTX(value, x, y, size, maxWidth, color, options = {}) {
+    let s = Math.max(8, size); while (s > 8 && TW(value, s, options) > maxWidth) s--;
+    TX(value, x, y, s, color, options); return s;
+  }
+  function wrapLines(value, maxWidth, size) {
+    const words = String(value).split(/\s+/), lines = []; let line = '';
+    words.forEach(word => {
+      if (!word) return;
+      if (TW(word, size) > maxWidth) {
+        if (line) { lines.push(line); line = ''; }
+        let part = '';
+        for (const char of word) {
+          const next = part + char;
+          if (part && TW(next, size) > maxWidth) { lines.push(part); part = char; }
+          else part = next;
+        }
+        line = part;
+        return;
+      }
+      const next = line ? `${line} ${word}` : word;
+      if (line && TW(next, size) > maxWidth) { lines.push(line); line = word; } else line = next;
+    });
+    if (line) lines.push(line); return lines;
+  }
+  function box(x, y, w, h, fill, hi, sh, outline = CFG.colors.ink) {
+    R(x + 1, y, w - 2, h, outline); R(x, y + 1, w, h - 2, outline); R(x + 1, y + 1, w - 2, h - 2, fill);
+    if (hi) R(x + 2, y + 1, w - 4, 1, hi); if (sh) { R(x + 1, y + h - 2, w - 2, 1, sh); R(x + w - 2, y + 2, 1, h - 4, sh); }
+  }
+  function win9(x, y, w, h, accent = CFG.colors.panelHi) {
+    R(x + 1, y, w - 2, h, CFG.colors.ink); R(x, y + 1, w, h - 2, CFG.colors.ink);
+    R(x + 2, y + 1, w - 4, h - 2, CFG.colors.white); R(x + 1, y + 2, w - 2, h - 4, CFG.colors.white);
+    R(x + 2, y + 2, w - 4, h - 4, accent); R(x + 3, y + 3, w - 6, h - 6, CFG.colors.panel); R(x + 3, y + 3, w - 6, 1, CFG.colors.panelHi);
+  }
+  function bar(x, y, w, h, q, color, hi) {
+    R(x, y, w, h, CFG.colors.ink); R(x + 1, y + 1, w - 2, h - 2, CFG.colors.deep);
+    const fw = Math.round((w - 2) * clamp(q)); if (fw > 0) { R(x + 1, y + 1, fw, h - 2, color); R(x + 1, y + 1, fw, 1, hi); for (let i = 5; i < fw; i += 6) R(x + 1 + i, y + 2, 1, h - 3, CFG.colors.ink); }
+  }
+  function disc(cx, cy, r, color) { for (let y = -r; y <= r; y++) { const dx = Math.floor(Math.sqrt(Math.max(0, r * r - y * y))); R(cx - dx, cy + y, dx * 2 + 1, 1, color); } }
+  function teamColor(i) { return i === 0 ? CFG.colors.nodeA : CFG.colors.nodeB; }
+  function teamHi(i) { return i === 0 ? CFG.colors.nodeAHi : CFG.colors.nodeBHi; }
+  function teamDark(i) { return i === 0 ? CFG.colors.nodeADark : CFG.colors.nodeBDark; }
+
+  function ditherBand(y, h, a, b) { for (let yy = 0; yy < h; yy++) for (let x = 0; x < W; x++) if (bay(x, y + yy) < yy / h) R(x, y + yy, 1, 1, b); }
+  function drawBackground(scene, index, t) {
+    const p = CFG.colors.arenas[scene.arena];
+    R(0, 0, W, 152, p.sky0); R(0, 152, W, 86, p.sky1); R(0, 238, W, 72, p.sky2); ditherBand(142, 18, p.sky0, p.sky1); ditherBand(228, 18, p.sky1, p.sky2);
+    const slot = Math.floor(t * 3);
+    for (let i = 0; i < 66; i++) {
+      const x = Math.floor(hash(i, CFG.data.seed + index * 17) * W), y = 108 + Math.floor(hash(i, CFG.data.seed + 3 + index * 17) * 135), tw = hash(i, slot + CFG.data.seed);
+      if (tw < .18) continue; R(x, y, 1, 1, tw > .65 ? CFG.colors.white : CFG.colors.dim);
+      if (tw > .91) { R(x - 1, y, 3, 1, CFG.colors.muted); R(x, y - 1, 1, 3, CFG.colors.muted); }
+    }
+    for (let x = 0; x < W; x++) {
+      const h1 = 22 + Math.round(11 * Math.sin((x + index * 31) * .055) + 8 * hash(x, CFG.data.seed + index));
+      R(x, 292 - h1, 1, h1 + 18, p.ridge); R(x, 292 - h1, 1, 1, p.ridgeHi);
+      const h2 = 9 + Math.round(6 * Math.sin((x + index * 13) * .11)); R(x, 303 - h2, 1, h2 + 7, CFG.colors.deep);
+    }
+    R(0, 305, W, 86, p.floor); R(0, 305, W, 2, p.accent);
+    const scroll = Math.floor(t * (8 + index * 2)) % 16;
+    for (let y = 314; y < 390; y += 12) for (let x = -16; x < W + 16; x += 16) {
+      const xx = x - scroll + ((y / 12) % 2 ? 8 : 0); R(xx, y, 15, 1, p.tile); R(xx, y, 1, 11, p.tile); R(xx + 4, y + 4, 2, 1, p.ridgeHi);
+    }
+    for (const x of [18, 246]) {
+      R(x, 244, 2, 60, CFG.colors.ink); R(x - 4, 240, 10, 5, p.accent); R(x - 2, 236 - (Math.floor(t * 6) % 2), 6, 4, teamHi(1));
+      R(x - 1, 237, 2, 2, CFG.colors.white);
+    }
+  }
+  function drawBot(x, feet, team, frame, options = {}) {
+    const col = teamColor(team), hi = teamHi(team), dark = teamDark(team), bob = options.still ? 0 : frame % 2;
+    const y = Math.round(feet - 45 + bob), flip = team === 1;
+    R(x + 14, y - 4, 2, 6, CFG.colors.ink); R(x + 14, y - 5, 2, 2, col);
+    box(x + 3, y + 3, 27, 19, dark, col, CFG.colors.ink); box(x + 7, y + 7, 19, 10, CFG.colors.deep, CFG.colors.panelHi);
+    if (options.blink) { R(x + 10, y + 12, 4, 1, col); R(x + 19, y + 12, 4, 1, col); }
+    else if (options.sad) { R(x + 10, y + 11, 4, 2, col); R(x + 19, y + 14, 4, 2, col); }
+    else if (options.happy) { R(x + 10, y + 13, 4, 1, col); R(x + 11, y + 12, 2, 1, col); R(x + 19, y + 13, 4, 1, col); R(x + 20, y + 12, 2, 1, col); }
+    else { R(x + 10, y + 10, 4, 4, col); R(x + 19, y + 10, 4, 4, col); R(x + 11, y + 10, 1, 1, CFG.colors.white); R(x + 20, y + 10, 1, 1, CFG.colors.white); }
+    R(x + 12, y + 19, 10, 1, CFG.colors.ink);
+    box(x + 5, y + 24, 23, 14, dark, col, CFG.colors.ink); R(x + 10, y + 27, 13, 6, CFG.colors.deep);
+    for (let i = 0; i < 3; i++) R(x + 12 + i * 4, y + 29, 2, 2, (frame + i) % 3 ? dark : hi);
+    const attack = options.attack;
+    if (attack) {
+      const ax = flip ? x - 7 : x + 27; box(ax, y + 25, 11, 7, dark, col, CFG.colors.ink); R(flip ? ax - 3 : ax + 10, y + 27, 4, 3, hi);
+    } else { box(x + (flip ? 28 : 0), y + 25, 6, 12, dark, col, CFG.colors.ink); }
+    box(x + 6, y + 38, 7, 6, dark, col); box(x + 20, y + 38, 7, 6, dark, col); R(x + 4, feet - 1 + bob, 10, 3, CFG.colors.ink); R(x + 19, feet - 1 + bob, 10, 3, CFG.colors.ink);
+  }
+  function scoresAt(t) {
+    const values = CFG.data.initialScores.slice();
+    CFG.data.events.forEach(e => { if (t >= e.at) values[e.team] += e.points * eo(lin(t, e.at, .32)); });
+    return values;
+  }
+  function latestEvent(t, scene) { let found = null; CFG.data.events.forEach(e => { if (t >= e.at && (!scene || e.at >= scene.start)) found = e; }); return found; }
+  function resultData() { const s = scoresAt(CFG.duration); return { scores: s, winner: s[0] === s[1] ? -1 : (s[0] > s[1] ? 0 : 1) }; }
+  function drawHud(scene, t) {
+    const values = scoresAt(t);
+    fitTX(scene.title, 135, 20, 10, 252, CFG.colors.white, { align: 'center' });
+    for (let team = 0; team < 2; team++) {
+      const x = team === 0 ? 7 : 141, col = teamColor(team);
+      win9(x, 39, 122, 48, teamDark(team)); fitTX(CFG.data.teams[team].name, x + 7, 46, 9, 75, col);
+      TX(Math.floor(values[team] + 1e-6), x + 114, 42, 16, col, { align: 'right' });
+      bar(x + 7, 70, 108, 9, values[team] / CFG.data.scoreMax, col, teamHi(team));
+    }
+    CFG.data.rounds.forEach((round, i) => {
+      const sc = CFG.scenes[i], active = sc && t >= sc.start, done = sc && t >= sc.end, current = sc && t >= sc.start && t < sc.end;
+      const x = 92 + i * 31; box(x, 93, 28, 14, done ? CFG.colors.nodeADark : (current ? CFG.colors.panelHi : CFG.colors.deep), active ? CFG.colors.white : CFG.colors.dim, CFG.colors.ink);
+      TX(round.label, x + 14, 96, 8, active ? CFG.colors.white : CFG.colors.dim, { align: 'center', outline: null });
+    });
+  }
+  function drawAttacks(t) {
+    CFG.data.events.forEach((e, eventIndex) => {
+      const age = t - e.at; if (age < 0 || age > .82) return;
+      const q = clamp(age / .46), fromLeft = e.team === 0, x0 = fromLeft ? 72 : 198, x1 = fromLeft ? 198 : 72;
+      if (q < 1) {
+        const x = Math.round(x0 + (x1 - x0) * eio(q)), y = Math.round(270 - Math.sin(q * Math.PI) * 30), col = teamColor(e.team);
+        R(x - 2, y - 2, 5, 5, CFG.colors.ink); R(x - 1, y - 1, 3, 3, col); R(x, y, 1, 1, CFG.colors.white);
+        for (let k = 1; k < 4; k++) R(x + (fromLeft ? -k * 4 : k * 4), y, 2, 1, teamDark(e.team));
+      }
+      if (q > .68) {
+        const col = teamColor(e.team), burstQ = (q - .68) / .32;
+        for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, d = 3 + burstQ * (8 + hash(i, eventIndex) * 8); R(x1 + Math.cos(a) * d, 270 + Math.sin(a) * d, 2, 2, i % 2 ? col : CFG.colors.white); }
+      }
+      if (age < .75) TX(`+${e.points}`, x1, 246 - Math.round(age * 18), 9, teamHi(e.team), { align: 'center' });
+    });
+  }
+  function drawCharacters(t, decided) {
+    const result = resultData();
+    for (let team = 0; team < 2; team++) {
+      const recent = latestEvent(t), attack = recent && recent.team === team && t - recent.at < .34;
+      const options = { attack, blink: hash(Math.floor(t * 2), team + CFG.data.seed) > .87, happy: decided && result.winner === team, sad: decided && result.winner >= 0 && result.winner !== team, still: decided };
+      const x = team === 0 ? 37 : 199, feet = 337 - (decided && result.winner === team ? Math.round(Math.abs(Math.sin(t * 8)) * 5) : 0);
+      drawBot(x, feet, team, Math.floor(t * 5), options);
+      const col = teamColor(team); box(x - 4, 344, 42, 15, CFG.colors.deep, teamDark(team), CFG.colors.ink); fitTX(CFG.data.teams[team].name, x + 17, 347, 7, 38, col, { align: 'center' });
+    }
+  }
+  function dimOrdered(level) { for (let y = 108; y < 370; y++) for (let x = 0; x < W; x++) if (bay(x, y) < level) R(x, y, 1, 1, CFG.colors.ink); }
+  function drawResult(t) {
+    const result = resultData(); dimOrdered(.54);
+    win9(28, 119, 214, 113, CFG.colors.nodeBDark); TX(CFG.text.finalResult, 135, 129, 8, CFG.colors.gold, { align: 'center' });
+    if (result.winner >= 0) {
+      TX(CFG.text.winner, 135, 145, 6, CFG.colors.muted, { align: 'center', outline: null });
+      fitTX(CFG.data.teams[result.winner].name, 135, 155, 17, 188, teamColor(result.winner), { align: 'center' });
+    } else fitTX(CFG.text.tied, 135, 158, 16, 188, CFG.colors.gold, { align: 'center' });
+    TX(`${Math.round(result.scores[0])} : ${Math.round(result.scores[1])}`, 135, 184, 17, CFG.colors.white, { align: 'center' });
+    CFG.data.rounds.forEach((round, i) => { const x = 75 + i * 60; TX(round.label, x, 209, 6, CFG.colors.muted, { align: 'center', outline: null }); TX(`${round.values[0]}-${round.values[1]}`, x, 218, 7, CFG.colors.white, { align: 'center' }); });
+    if (result.winner >= 0) { drawBot(119, 337, result.winner, Math.floor(t * 5), { happy: true, still: true }); R(126, 282, 18, 3, CFG.colors.gold); R(128, 278, 3, 5, CFG.colors.gold); R(134, 275, 3, 8, CFG.colors.gold); R(140, 278, 3, 5, CFG.colors.gold); }
+  }
+  function drawDialog(scene, t) {
+    win9(8, 382, 254, 62); win9(12, 372, 68, 17, CFG.colors.nodeADark);
+    fitTX(CFG.text.referee, 46, 375, 7, 60, CFG.colors.nodeA, { align: 'center' });
+    const event = latestEvent(t, scene), message = event ? event.note : scene.dialog, since = event ? t - event.at : t - scene.start;
+    const remaining = Math.max(0, Math.floor(since * 30)); let left = remaining;
+    wrapLines(message, 232, 7).slice(0, 3).forEach((line, i) => { const part = line.slice(0, Math.max(0, left)); TX(part, 18, 398 + i * 13, 7, event ? teamColor(event.team) : CFG.colors.white, { bold: false }); left -= line.length + 1; });
+    if (left <= 0 && Math.floor(t * 3) % 2 === 0) R(248, 432, 5, 2, CFG.colors.white);
+  }
+  function outputFit(value, x, y, size, maxWidth, color, align = 'left', weight = 700) {
+    let s = size; out.font = `${weight} ${s}px ${FONT}`;
+    while (s > 18 && out.measureText(String(value)).width > maxWidth) { s -= 1; out.font = `${weight} ${s}px ${FONT}`; }
+    out.textAlign = align; out.textBaseline = 'alphabetic'; out.fillStyle = color; out.fillText(String(value), x, y);
+  }
+  function drawBrand() {
+    const brand = CFG.brand, fontSize = 30, ih = 44;
+    out.save(); out.font = `800 ${fontSize}px ${FONT}`;
+    const tw = out.measureText(brand.text).width, iw = logoImage ? Math.min(68, Math.ceil(ih * logoImage.naturalWidth / logoImage.naturalHeight)) : 44;
+    const total = iw + 14 + tw, left = Math.round(1048 - total);
+    out.globalAlpha = .94; out.fillStyle = CFG.colors.ink; out.fillRect(left - 14, 20, total + 28, 64); out.globalAlpha = 1;
+    out.lineWidth = 2; out.strokeStyle = CFG.colors.nodeADark; out.strokeRect(left - 14, 20, total + 28, 64);
+    if (logoImage) {
+      const dw = ih * logoImage.naturalWidth / logoImage.naturalHeight; out.imageSmoothingEnabled = true;
+      out.drawImage(logoImage, Math.round(left + (iw - dw) / 2), 30, Math.max(1, Math.round(dw)), ih); out.imageSmoothingEnabled = false;
+    } else {
+      out.fillStyle = CFG.colors.nodeADark; out.fillRect(left, 30, 44, 44); out.strokeStyle = CFG.colors.nodeA; out.strokeRect(left, 30, 44, 44);
+      outputFit(brand.mark, left + 22, 63, 28, 36, CFG.colors.white, 'center', 900);
+    }
+    outputFit(brand.text, left + iw + 14, 63, fontSize, tw + 1, CFG.colors.white, 'left', 800); out.restore();
+  }
+  function drawFooter() {
+    out.save(); outputFit(CFG.text.hint, 540, 1804, 20, 960, CFG.colors.muted, 'center', 600);
+    out.globalAlpha = .94; out.fillStyle = CFG.colors.ink; out.fillRect(32, 1820, 1016, 72); out.globalAlpha = 1;
+    outputFit(CFG.disclaimer, 540, 1866, 26, 960, CFG.colors.white, 'center', 700); out.restore();
+  }
+  function drawTransition(scene, index, t) {
+    if (index <= 0) return; const q = eio(lin(t, scene.start, .28)); if (q <= 0 || q >= 1) return;
+    for (let i = 0; i < 18; i++) { const h = Math.round(H * (1 - clamp(q * 1.25 - (i % 3) * .06))); R(i * 15, 0, 15, h, CFG.colors.ink); }
+  }
+  function drawScanlines() { for (let y = 1; y < H; y += 4) R(0, y, W, 1, CFG.colors.scanline); }
+  function sceneAt(t) {
+    let index = CFG.scenes.findIndex((s, i) => t >= s.start && (t < s.end || i === CFG.scenes.length - 1));
+    if (index < 0) index = t < CFG.scenes[0].start ? 0 : CFG.scenes.length - 1;
+    return [CFG.scenes[index], index];
+  }
+  async function loadLogo(path) {
+    if (!path) return null;
+    if (/^(?:[a-z][a-z\d+.-]*:|\/|\\)/i.test(path)) throw new Error('brand.logo must be a local relative path');
+    return new Promise((resolve, reject) => { const img = new Image(); img.onload = () => resolve(img); img.onerror = () => reject(new Error('brand.logo could not be loaded')); img.src = path; });
+  }
+  const ready = (async () => { await document.fonts.ready; logoImage = await loadLogo(CFG.brand.logo); })();
+  async function render(t) {
+    await ready;
+    const time = clamp(Number.isFinite(t) ? t : 0, 0, CFG.duration), [scene, index] = sceneAt(time), decided = scene.kind === 'final' && time >= CFG.data.resultAt;
+    g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.filter = 'none'; g.imageSmoothingEnabled = false; g.clearRect(0, 0, W, H);
+    drawBackground(scene, index, time); drawCharacters(time, decided); drawAttacks(time); drawHud(scene, time);
+    if (decided) drawResult(time); drawDialog(scene, time); drawScanlines(); drawTransition(scene, index, time);
+    fitTX(CFG.text.matchTitle, 8, 7, 8, 116, CFG.colors.nodeA);
+    out.setTransform(1, 0, 0, 1, 0, 0); out.globalAlpha = 1; out.globalCompositeOperation = 'source-over'; out.filter = 'none'; out.imageSmoothingEnabled = false; out.clearRect(0, 0, 1080, 1920);
+    out.drawImage(low, 0, 0, W, H, 0, 0, W * SCALE, H * SCALE);
+    drawBrand(); drawFooter();
+  }
+  window.STYLE = { width: W, height: H, outputWidth: 1080, outputHeight: 1920, pixelated: true, duration: CFG.duration, ready, render };
+})();
+</script>
+</body>
+</html>
