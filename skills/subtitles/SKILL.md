@@ -84,8 +84,8 @@ lib/burn-subs.sh out-nosub.mp4 out-v1.mp4 --manifest subs/manifest.tsv
 /usr/bin/python3 lib/gen-subs.py --project . --no-merge     # 整片都不合并
 ```
 
-更彻底的做法是**把钩子拆成多个 clip**（`c01a` / `c01b` / `c01c`），
-一拍一个镜头 —— 这符合「一句 = 一个镜头」的主干规则，画面也能跟着切。
+需要改变 clip 拆分时，必须回到 `script.md` 修改并重新审批，不能直接拆生产文件逃避双指纹。
+如果只是想换画面，获批后的一个 clip 可以规划多个镜头，`text/say` 保持不变。
 
 ### 什么时候不叠字幕
 

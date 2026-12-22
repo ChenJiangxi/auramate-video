@@ -62,7 +62,7 @@ WARN = {
     '必须分手': '不对真实关系下判决',
 }
 
-# ---- 框定话术：全片至少出现一次，把结果定性为参考/文化/娱乐 ----
+# ---- 框定话术：前 15 秒内出现，或由全片常驻角标承担；位置仍需人工确认 ----
 FRAMING = ['参考', '娱乐', '传统文化', '文化', '自我认知', '自我觉察', '换个角度',
            '你自己判断', '说法', '民俗', '国学']
 
@@ -86,7 +86,10 @@ if A.project:
     cj = os.path.join(P, 'clips.json')
     if os.path.exists(cj):
         for c in json.load(open(cj, encoding='utf-8')):
-            sources.append((f"clips.json:{c.get('name','?')}", c.get('text', '')))
+            name = c.get('name', '?')
+            sources.append((f"clips.json:{name}:text", c.get('text', '')))
+            if c.get('say') and c.get('say') != c.get('text'):
+                sources.append((f"clips.json:{name}:say", c['say']))
     for fn in ('topic.md', 'caption.txt'):
         p = os.path.join(P, fn)
         if os.path.exists(p):
@@ -124,8 +127,9 @@ for label, word, fix, text in warns:
 
 framed = any(k in all_text for k in FRAMING)
 if not framed:
-    print('  ○ INFO  全片没有任何框定话术 —— 建议至少出现一次把结果定性为')
-    print('      「参考 / 自我觉察 / 传统文化说法 / 娱乐」的表述（自然带过，别念免责声明）')
+    print('  ○ INFO  没有检测到框定话术 —— 前 15 秒内或全片常驻角标必须明确「参考 / 自我觉察 / 传统文化说法 / 娱乐」')
+else:
+    print('  ○ INFO  框定话术的位置须人工确认：前 15 秒内或全片常驻角标；只在片尾不算')
 
 print()
 print(f'  BLOCK {len(blocks)} · WARN {len(warns)} · 框定话术 {"有" if framed else "无"}')

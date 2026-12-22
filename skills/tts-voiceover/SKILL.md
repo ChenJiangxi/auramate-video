@@ -1,11 +1,12 @@
 ---
 name: tts-voiceover
-description: 用 MiniMax T2A v2 生成口播配音——音色选择、语速、克隆音、读音坑、计费区域坑、失败码速查。配音是整条管线的时间轴来源，必须先做。触发词：配音、口播、TTS、语音合成、MiniMax、音色、克隆音、旁白。
+description: 用 MiniMax T2A v2 生成口播配音——完整稿获批后选择音色、语速、克隆音并处理读音；gen-voice 强制审批与 text/say 检查。配音是画面合成的时间轴来源。触发词：配音、口播、TTS、语音合成、MiniMax、音色、克隆音、旁白。
 ---
 
 # tts-voiceover — 配音
 
-**配音先做，而且配音时长决定后面一切。** 视频每一拍多长 = 这句配音多长 + GAP。
+**完整稿和 `clips.json` 获批后，配音先于画面合成，配音时长决定后面一切。** 视频每一拍多长 =
+这句配音多长 + GAP。字幕读 `text`，TTS 只读 `say`（旧工程缺 `say` 时回退到 `text`）。
 反过来做（先定画面长度再让配音去凑）必然出现死寂空档。
 
 ---
@@ -42,14 +43,18 @@ key 打错区域 → `2049 invalid api key`。脚本默认国际区，用 `MINIM
 key 从环境变量读，别写进代码或命令行 argv（argv 会泄露到 `ps`）。
 
 ```bash
-# 1) 先出音色候选给人类挑（agent 听不到成品音，必须让人拍板）
-MINIMAX_API_KEY=... node lib/gen-voice.mjs --sample \
-    --text "他三天没回。你点开他的朋友圈，第十七次。" --out audio/samples/
+# 0) script.md 与 clips.json 已获用户明确批准；gen-voice 每次都会强制检查
+# 1) 获批后出音色候选给人类挑，默认朗读首个获批 say/text
+MINIMAX_API_KEY=... node lib/gen-voice.mjs --project . --sample --out audio/samples/
 
-# 2) 定了音色再全量
-MINIMAX_API_KEY=... node lib/gen-voice.mjs \
+# 也可 --text 指定另一句，但必须逐字来自获批 clips.json，不能借采样改稿
+# 2) 定了音色再全量；实际请求文本来自 say
+MINIMAX_API_KEY=... node lib/gen-voice.mjs --project . \
     --clips clips.json --out audio/ --voice presenter_male --speed 1.28
 ```
+
+检查失败就不调用 TTS。单篇改稿须回到 `script.md`，同步 `clips.json` 并重新审批双指纹；
+系列授权只免逐集送审，不免全文覆盖和 `text/say` 一致性。素材剪辑新增旁白走 director 的 `edit` 路线。
 
 ---
 
@@ -76,10 +81,12 @@ MINIMAX_API_KEY=... node lib/gen-voice.mjs \
 
 ## 三、文本怎么写（决定成品听感）
 
-- **写 `他` / `她`，不写 `ta`** —— 拉丁字母会被念成「T-A」，听起来像故障。
+- **字幕 `text` 与朗读 `say` 分开维护。** `text` 保留获批正文；`say` 只调整数字读法、标点、空白和读音，
+  不改变措辞和意思。每次 TTS 前由 production gate 比较二者。
+- **写 `他` / `她`，不在 `say` 里写 `ta`** —— 拉丁字母会被念成「T-A」，听起来像故障。
   屏幕字幕为设计需要写 "TA" 可以，**说的那份必须是汉字**。
 - **英文品牌名直接写英文**，比拼音标注读得准。
-- **年份写阿拉伯数字**（`2021`），正常速度下念得自然。
+- 年份、百分比等可在 `text` 保留阿拉伯数字，在 `say` 写自然读法；数值必须一致。
 - **别加显式停顿标记**（`<#x#>` 之类），用自然标点控制节奏。
 - 停顿太多 → 长「。」改「，」少一拍；「——」也会触发停顿，能省则省。
 - `silenceremove` 滤镜**没用** —— 这类 TTS 输出里没有真正的静音段可删。

@@ -27,7 +27,7 @@ footage/ext/  真实切片      footage/rec/  产品录屏      html/beats/  卡
 
 | 环节 | 覆盖点 |
 |---|---|
-| `clips.json` | 单一事实源；第一句是具体钩子（人物+动作+次数） |
+| `clips.json` | 合成 fixture 的生产源；`text` 管字幕、`say` 管朗读，真实项目另需完整 `script.md` 与用户审批 |
 | `shots.tsv` | 三种编码器 `celeb` / `card` / `full` 各一拍 |
 | audio-driven | 每拍时长 = 配音时长 + GAP，视频时长由音频决定 |
 | 音轨拼接 | `apad` + `atrim` 防逐拍漂移 |
@@ -36,7 +36,8 @@ footage/ext/  真实切片      footage/rec/  产品录屏      html/beats/  卡
 
 ## 换成真东西
 
-1. `clips.json` 改成真口播稿（单句 ≤30 字，写「他/她」不写「ta」）
-2. `lib/gen-voice.mjs` 生成真配音覆盖 `audio/`
-3. `footage/ext/` 换成真实切片（`skills/real-clip-mashup/`）、`footage/rec/` 换成产品录屏（`skills/product-demo/`）
-4. `shots.tsv` 里的起始秒重新量（`ffmpeg -ss N -i src.mp4 -frames:v 1 /tmp/probe.png` 看图取点）
+1. 按 `skills/lingban-video-director/` 写完整 `script.md`，再同步 `clips.json` 的 `text/say`
+2. 送审前运行 `check-craft.py` 与项目检查，获用户明确批准后写 `approval.json`
+3. 用 `lib/gen-voice.mjs --project .` 生成真配音覆盖 `audio/`（命令自动强制 production gate）
+4. `footage/ext/` 换成真实切片（`skills/real-clip-mashup/`）、`footage/rec/` 换成产品录屏（`skills/product-demo/`）
+5. `shots.tsv` 里的起始秒重新量（`ffmpeg -ss N -i src.mp4 -frames:v 1 /tmp/probe.png` 看图取点）

@@ -79,7 +79,10 @@ if [ -n "$PROJ" ]; then
     /usr/bin/python3 -c '
 import json,sys
 d=json.load(open(sys.argv[1],encoding="utf-8"))
-print("\n".join("%s: %s" % (c.get("name","?"), c.get("text","")) for c in d))' "$P/clips.json" > "$TMPD/c" 2>/dev/null \
+for c in d:
+    print("%s:text: %s" % (c.get("name","?"), c.get("text","")))
+    if c.get("say") and c.get("say") != c.get("text"):
+        print("%s:say: %s" % (c.get("name","?"), c["say"]))' "$P/clips.json" > "$TMPD/c" 2>/dev/null \
       && put 旁白 clips.json "$TMPD/c"
   fi
   [ -f "$P/pron.txt" ] && put 旁白 pron.txt "$P/pron.txt"

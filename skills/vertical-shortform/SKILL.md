@@ -5,8 +5,8 @@ description: 竖版短视频（抖音/小红书 1080×1920，40–60s）的完�
 
 # vertical-shortform — 竖版短视频完整管线
 
-这是主干 skill。90% 的片子走这条路。先读 `skills/video-master/SKILL.md` 的**合规红线 + 硬规矩**，再回来执行。
-命理 / 玄学题材另外必读 `skills/compliance-redlines/`。
+这是主干 skill。先读 `skills/video-master/SKILL.md` 和 `skills/lingban-video-director/SKILL.md`，
+完成完整稿与审批后再回来执行。命理／玄学题材另外必读 `skills/compliance-redlines/`。
 
 **输出规格**：1080×1920 / 30fps / yuv420p / H.264 CRF 19 / AAC 192k / `+faststart`
 
@@ -16,8 +16,10 @@ description: 竖版短视频（抖音/小红书 1080×1920，40–60s）的完�
 
 ```
 <project>/
-├── clips.json          # ① 单一事实源：分句口播稿
-├── topic.md            # 选题：钩子 + 为什么能火 + 落到什么功能
+├── script.md           # ① 审稿源：完整连续稿／知识观点文章
+├── clips.json          # ② 生产源：text=字幕，say=朗读
+├── approval.json       # ③ 用户审批：单篇双指纹或明确系列授权
+├── topic.md            # 选题：中心问题 + 为什么值得做 + 安全框
 ├── audio/              # ② 配音 c01.mp3 c02.mp3 ...
 │   └── samples/        #    音色候选采样（给人类挑）
 ├── footage/            # ③ 素材
@@ -45,7 +47,7 @@ lib/init-project.sh <project-dir>
 写清三件事，缺一不可：
 
 ```markdown
-## 钩子（第一句口播，≤ 25 字）
+## 钩子候选（完整稿完成后重写）
 他三天没回。你点开他的朋友圈，第十七次。
 
 ## 为什么这条能火
@@ -62,40 +64,41 @@ lib/init-project.sh <project-dir>
 
 ---
 
-## 阶段 ② 脚本 → `clips.json`
+## 阶段 ② 完整稿 → 草案 → 审批
+
+先按 director 判断 `script_type`，写完整 `script.md`。知识／观点片先写文章，测评片先锁数据；
+全文完成后重写封面标题与首句。然后机械拆 `clips.json` 草案：
 
 ```json
 [
- {"name":"c01","text":"DeepSeek 今天刚发了正式版 V4。我让它，和老款 R1，算同一个八字，看谁准。"},
- {"name":"c02","text":"生辰是公历 1998 年 3 月 15 日上午 10 点。正确答案是——戊寅、乙卯、辛酉、癸巳，日主辛金。"},
- {"name":"c09","text":"这才是认真算命该有的样子。"}
+ {"name":"c01","text":"第一句完整字幕。","say":"第一句实际朗读。"},
+ {"name":"c02","text":"第二句完整字幕。","say":"第二句实际朗读。"}
 ]
 ```
 
-规矩：
+- `text` 按顺序完整覆盖 `## 正文`；`say` 只适配数字读法、标点、空白和读音。
+- 一个 clip 是一段配音；获批后一个 clip 可以规划多个镜头，不能先定画面长度让文稿凑。
+- 单句理想 ≤ 30 字、一拍理想 ≤ 8s，但不是所有题材的固定结构；长句要有自然标点。
+- 目标时长只作估算，最终用真实音频校准；不强制 8–12 句或品牌收尾。
+- `say` 写他／她，不写 `ta`。首句诚实具体，最迟 15 秒内开始兑现。
 
-- 一句 = 一个镜头 = 一段配音。**别把两个画面塞进一句。**
-- 单句理想 ≤ 30 字，但真约束是**一拍别超过 ~10s**（实测值）。长句只要句内标点够就没问题。
-- 总字数 ≈ 目标时长 × **6.35**（presenter_male@1.30，含标点）。60s ≈ 380 字。
-  克隆音 @1.10 是 4.98 字/秒。估算只到 ±10%，配完音要 ffprobe 复核。
-- 写 `他/她`，不写 `ta`（TTS 会念字母）。
-- 第一句就是钩子，具体到人物+动作+数字。
-- 最后一句收品牌，别超过 15 字。
-
-**写完跑两道闸门**（有硬错误/BLOCK 就别往下做）：
+送审前运行：
 
 ```bash
-/usr/bin/python3 lib/check-script.py     --project . --target 40-60
-/usr/bin/python3 lib/check-compliance.py --project .
+python3 skills/lingban-video-director/scripts/check-craft.py --project <工程目录>
+/usr/bin/python3 lib/check-script.py     --project <工程目录> --target 40-60
+/usr/bin/python3 lib/check-compliance.py --project <工程目录>
 ```
 
-选题和写法见 `skills/topic-and-script/`。
+`FAIL 0` 后把完整 `script.md` 和 `clips.json` 交给用户明确批准，按 director 写入 `approval.json`。
+单篇用 `shasum -a 256 script.md clips.json` 记录双指纹；agent 自己写批准文件不算获批。
+获批后才进入风格、分镜、素材和配音。
 
 ---
 
 ## 阶段 ③ 素材 → `footage/`
 
-每句台词都要有对应画面。先列一张**镜头表**，再去找素材：
+每段台词都要有对应画面。先从 `docs/visual-style-playbook.md` 选定风格，再列镜头表、找素材：
 
 | clip | 台词要点 | 画面 | 来源 |
 |---|---|---|---|
@@ -154,11 +157,11 @@ c03	motion	footage/rec/report.webm	14	--move punch-in --to 640:850:40:180	成段
 见 `skills/tts-voiceover/`。要点：
 
 ```bash
-# 先出音色采样给人类挑
-node lib/gen-voice.mjs --sample --text "第一句口播" --out audio/samples/
+# 获批后出音色采样给人类挑；默认用首个获批 say/text
+node lib/gen-voice.mjs --project . --sample --out audio/samples/
 
-# 定了音色再全量生成
-MINIMAX_API_KEY=... node lib/gen-voice.mjs --clips clips.json --out audio/ --voice presenter_male --speed 1.28
+# 定了音色再全量生成；gen-voice 强制检查审批，实际朗读 say
+MINIMAX_API_KEY=... node lib/gen-voice.mjs --project . --clips clips.json --out audio/ --voice presenter_male --speed 1.28
 ```
 
 生成后**必须逐个检查文件非空**——TTS 失败会写出 0 字节文件，后面 concat 悄悄少一拍：
@@ -348,8 +351,8 @@ lib/burn-subs.sh <slug>-nosub.mp4 <slug>-v1.mp4
 
 ## 阶段 ⑦ 封面 → `cover.png`
 
-见 `skills/cover-thumbnail/`。竖版 1080×1440，巨字钩子 + 戏剧图 + 一行副标 + 品牌 tag。
-**爆款风，不是学术风**——即使内容是讲论文的。
+见 `skills/cover-thumbnail/`。标题来自获批 `cover_title`，一个主旨最多两行；画面匹配整片风格，
+逐字核对后再加 logo、AuraMate 灵伴和必要声明，不套长副标或固定毛笔字模板。
 
 ---
 

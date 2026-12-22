@@ -27,7 +27,7 @@ lib/audit-video.sh --project <工程目录> --video <成片.mp4> --target 40-60
 
 | # | 查什么 | 底层 |
 |---|---|---|
-| ① 脚本 | 单拍时长 / 句长 / `ta` / 钩子具体性 / 末句收品牌 | `check-script.py` |
+| ① 脚本 | 单拍时长 / 句长 / `say` 的 `ta` / 钩子具体性；完整覆盖与审批由 production gate 负责 | `check-script.py` |
 | ② 合规 | 封建迷信红线，**有 BLOCK 直接失败** | `check-compliance.py` |
 | ②b 词表+OCR | 平台硬违禁词 / 灰名单 / 片内网址 / 完整生辰，**四个面各扫一遍**（不在 audit 里，单跑） | `redline-scan.sh` |
 | ③ 配音 | 每句非空 / 时长合理 / 不是静音 / 语速 / **是不是占位音** | `verify-audio.sh` |
@@ -57,13 +57,15 @@ html/beats/    → 卡片（或 shots.tsv 里编码器写 card）
 ## 二、只有人能判的（机器一条都查不了）
 
 ```
+[ ] script.md 与 clips.json 获批，改稿后单篇双指纹或系列授权仍有效
 [ ] 配音够不够有情绪 —— agent 听不到成品音
 [ ] 灵体/主视觉用的是「唤醒态」不是「休眠态」
-[ ] 每句台词「说什么显什么」，没有说 A 显 B
+[ ] 每段台词「说什么显什么」，没有说 A 显 B 或原地循环
 [ ] 素材主题精准匹配（讲现代财运别用古钱币）
 [ ] 数字全是真跑出来的，没有编的
 [ ] 音色配题材（严肃用男主播，别用营销号女声）
-[ ] 封面是爆款风不是学术风
+[ ] 封面标题简单直白、一个主旨最多两行，和正文回答同一问题
+[ ] logo + AuraMate 灵伴贯穿全片，最后一帧仍在
 [ ] 这条能不能火 —— 创意判断，只能人拍板
 ```
 
@@ -90,7 +92,7 @@ html/beats/    → 卡片（或 shots.tsv 里编码器写 card）
 
 | 症状 | 反馈原话 | 改法 |
 |---|---|---|
-| 整片都是 HTML 动画卡 | 「不是全部用 html」「放素材也要放真实的」 | 名人/热点扒本人真实画面；卡只能做标题/钩子 |
+| 整片都是静态 HTML 字卡 | 「不是全部用 html」「放素材也要放真实的」 | 真人／产品证据用真实素材；概念叙事按风格手册做有主体和推进的动画，不能只换字卡 |
 | 免费 stock 素材带水印 | — | 下载后必须抽帧看 contact 图（`fetch-clip.sh probe`） |
 | 讲现代财运用古钱币 | 素材不搭 | 用现代钞票；下落正好演「财来财去」 |
 
@@ -126,8 +128,8 @@ html/beats/    → 卡片（或 shots.tsv 里编码器写 card）
 | 症状 | 改法 |
 |---|---|
 | 录屏地址栏出现任何域名 | **裁掉，不是改对** —— 平台判的是"出现网址"本身。`crop=1776:999:72:80` 切掉 chrome，详见 `skills/mingli-content/` §七① |
-| 外部素材画面没有品牌角标 | 顶部全程 overlay |
-| 封面做成学术风 | 即使内容讲论文，封面也要爆款风 |
+| 外部素材画面没有品牌角标 | 所有风格都要全程露出 logo + AuraMate 灵伴，不只外部素材 |
+| 封面标题空泛或堆副标题 | 用一句大白话说清主旨，一个主旨最多两行；送审前跑 `check-craft.py` |
 | 多版复用同一个文件名 | 前端会缓存，对方永远看到第一版 → 唯一文件名 + zip |
 | 自己编数据 | 对方是论文一作，一定被抓 |
 
@@ -147,8 +149,10 @@ html/beats/    → 卡片（或 shots.tsv 里编码器写 card）
 所以闸门要**前置**：选题定了跑合规、脚本定稿跑 `check-script`，别攒到交付前一次性查。
 
 ```
-topic.md 定 → check-compliance
-clips.json 定 → check-script + check-compliance + redline-scan.sh --text-only
+topic.md 定 → 查重、核资料、check-compliance
+script.md 完整稿 → clips.json 草案 → check-craft + check-script + check-compliance + redline-scan --text-only
+用户批准 → 单篇双指纹或系列授权 → 风格 / 分镜 / 素材
+任何 TTS → gen-voice 自动运行 production gate
 配音完 → verify-audio
 出片 → audit-video（全量）
 ```

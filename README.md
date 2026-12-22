@@ -209,16 +209,16 @@ CSS 字号一个像素没变。**裁切是取景手段，不是放大手段。**
 ## agent 装上之后会怎么干
 
 ```
-① 选题   topic.md      钩子 + 为什么能火 + 落到什么功能 + 安全框
-   ⤷ 闸门  check-compliance.py     ← 命理/玄学题材先过合规，不然全片白做
-② 脚本   clips.json    一句 = 一个镜头 = 一段配音
-   ⤷ 闸门  check-script.py         ← 单拍时长 / "ta" / 钩子具体性
-③ 素材   footage/      真实切片 · 产品录屏 · 动效卡
-④ 配音   audio/cNN.mp3 配音时长驱动后面所有时间轴
-⑤ 合成   *-nosub.mp4   逐拍编码 → 拼接（转场落在句末停顿里）→ 拼音轨 → mux
-⑥ 字幕   *-v1.mp4      按配音时长算时间轴，1:1 不许漏行
-⑦ 封面   cover.png     爆款风，不是学术风
-⑧ 交付   交付包.zip     唯一文件名 + zip + 故事板图 + 文案
+① 选题资料 → topic.md      类型、中心问题、来源与真实数据先锁定
+② 完整讲稿 → script.md     知识／观点片文章先行；其他原创片连续稿先行
+③ 草案审批 → clips.json + approval.json
+   ⤷ 送审前  check-craft.py + check-script.py + check-humanness.py + 文字合规
+   ⤷ 用户批准 单篇双 SHA-256；系列免逐集审批须明确授权
+④ 风格素材 → docs/visual-style-playbook.md → shots.tsv + footage/
+⑤ 配音     → audio/cNN.mp3 gen-voice 强制 production gate，实际朗读 say
+⑥ 合成     → *-nosub.mp4   逐拍编码 → 拼接（转场落在句末停顿里）→ 拼音轨 → mux
+⑦ 字幕封面 → *-v1.mp4 + cover.png；text 管字幕，标题与正文同一主旨
+⑧ 交付     → 交付包.zip     唯一文件名 + zip + 故事板图 + 文案
    ⤷ 闸门  audit-video.sh          ← 8 项机械检查 + 一张只有人能判的清单
 ```
 
@@ -235,9 +235,10 @@ CSS 字号一个像素没变。**裁切是取景手段，不是放大手段。**
 
 | 我要… | 按顺序读 |
 |---|---|
-| **做一条抖音竖版片** | `skills/video-master/` → `skills/topic-and-script/` → `skills/vertical-shortform/` |
-| **只是想先跑通看看** | 上面「卡模板长什么样」那段命令 → `references/zero-context-walkthrough.md` |
-| **想选题 / 写口播稿** | `skills/topic-and-script/`（角度库 + 钩子句式 + 实测语速 + 人味儿关） |
+| **做一条抖音竖版片** | `skills/video-master/` → `skills/lingban-video-director/` → `skills/topic-and-script/` → `docs/visual-style-playbook.md` → `skills/vertical-shortform/` |
+| **只是想先跑通看看** | 上面「卡模板长什么样」那段命令 → `references/zero-context-walkthrough.md`（合成 fixture 仅演示管线） |
+| **想选题 / 写口播稿** | `skills/lingban-video-director/`（类型、完整稿、审批与检查）→ `skills/topic-and-script/`（角度库 + 表达技巧 + 语速 + 人味儿） |
+| **选择画面风格** | `docs/visual-style-playbook.md`（现行精选 40 种、题材路由、制作规则与渲染坑） |
 | **确认这题材能不能做** | `skills/compliance-redlines/`（先过这关，再谈别的） |
 | **扒外部真实素材** | `skills/real-clip-mashup/` → `lib/fetch-clip.sh` → `lib/fit-vertical.sh` |
 | **录自家产品界面** | `skills/product-demo/` → `lib/rec-frames.js`（高像素 + 光标 + 动作表 + 强调；16:9 加 `--desktop`）→ `lib/check-rhythm.py`（**录完先量节奏**）→ `lib/motion.sh`（推拉）→ `lib/wrap-chrome.sh` |
@@ -260,16 +261,18 @@ CSS 字号一个像素没变。**裁切是取景手段，不是放大手段。**
 | 路径 | 是什么 |
 |---|---|
 | `skills/video-master/` | **总纲**。合规红线 + 硬规矩 + 选题路由 + 8 阶段管线 + 验收清单。**先读这个。** |
+| `skills/lingban-video-director/` | **写稿与审批工作流**。类型判断、完整 `script.md`、`clips.json` 草案、封面首句检查、单篇双指纹／系列授权、配音前硬检查 |
+| `docs/visual-style-playbook.md` | **画面风格手册**。现行精选 40 种、七类题材路由、已验证做法、品牌与全尺寸画面检查 |
 | `skills/mingli-content/` | **命理内容总纲**。泛话题四层结构、价值观内核、标题句式库与命理画面语言。 |
 | `skills/compliance-redlines/` | **合规红线**。命理/玄学题材的违规边界、词表、安全表达框架。优先级最高 |
-| `skills/topic-and-script/` | **选题与脚本**。决定 80% 的那一环：角度库、钩子句式、实测语速、文案模板 |
+| `skills/topic-and-script/` | **选题与表达技巧**。角度库、钩子候选、逻辑链、实测语速、文案模板；审批顺序以 director 为准 |
 | `skills/vertical-shortform/` | 竖版短视频（抖音 / 小红书，1080×1920，40–60s）完整管线 |
 | `skills/real-clip-mashup/` | 真人切片混剪：yt-dlp 扒真实素材 → 竖版化 → 混剪 |
 | `skills/product-demo/` | 产品录屏演示：素材盘点 → 录屏（含可见光标 + 动作表 + 强调层）→ 裁切放大 → 假浏览器壳 |
 | `skills/html-motion-cards/` | HTML/CSS 动效卡：5 套模板 + 公共设计系统 + storyboard 驱动渲染 |
 | `skills/tts-voiceover/` | 配音：MiniMax T2A v2、克隆音 / 系统音色、语速、读音坑 |
 | `skills/subtitles/` | 字幕：PIL overlay（无 libass 环境）+ ASS 两条路 |
-| `skills/cover-thumbnail/` | 封面：爆款风巨字 + 戏剧图 + 副标 |
+| `skills/cover-thumbnail/` | 封面：主旨标题最多两行 + 匹配整片风格的画面 + 逐字核对 + 品牌声明 |
 | `skills/quality-gate/` | **交付前质量闸门**：一条命令跑完机械检查 + 17 条真实被打回案例 |
 | `skills/delivery/` | 交付：唯一文件名 + zip + 故事板图 + faststart |
 | `skills/ffmpeg-cookbook/` | ffmpeg 配方库：竖版化、zoompan、concat、**转场（不动时间轴的推导）**、mux、探测 |
@@ -303,8 +306,8 @@ CSS 字号一个像素没变。**裁切是取景手段，不是放大手段。**
 
 ## 三条底层原则
 
-1. **真实 > 精致。** 真人切片、真实产品录屏、真实数据，永远赢过自己画的动效卡。
-   被打回最多的一类版本就是「全是 HTML 卡」。
+1. **真实证据 > 伪造现场。** 真人切片、真实产品录屏、真实数据用于证明事实；生成画面不能冒充证据。
+   历史、哲学和数据叙事可以使用获批的风格化代码动画，但不能退化成整片静态卡。
 2. **数据绝不编。** 测评分数、准确率、统计数字只用真跑出来的值。
    自己画图（渲染）可以，自己编数字绝不。
 3. **交付前留人类审核点。** 配音够不够有情绪、创意对不对味，agent 判断不了。

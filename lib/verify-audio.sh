@@ -38,7 +38,7 @@ while IFS=$'\t' read -r name chars; do
   else printf '  ✓ %s  %.2fs\n' "$name" "$d"; fi
 done < <(python3 -c '
 import json,sys
-for c in json.load(open(sys.argv[1])): print(c["name"] + "\t" + str(len(c.get("text",""))))
+for c in json.load(open(sys.argv[1])): print(c["name"] + "\t" + str(len(c.get("say") or c.get("text",""))))
 ' "$CLIPS")
 
 printf '  配音总时长 %ss\n' "$total"

@@ -21,7 +21,7 @@ Agent 收到这些值之后：**绝不回显、绝不写进文件、绝不写进
 - **用法**：
 
   ```bash
-  MINIMAX_API_KEY='<值>' node lib/gen-voice.mjs --clips clips.json --out audio/ --voice presenter_male
+  MINIMAX_API_KEY='<值>' node lib/gen-voice.mjs --project . --clips clips.json --out audio/ --voice presenter_male
   ```
 
 ### 2. 克隆音 `voice_id` — 只有需要「本人声音」时

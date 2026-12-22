@@ -56,7 +56,7 @@ def load():
     p = os.path.join(A.project, 'clips.json')
     if not os.path.exists(p):
         sys.exit(f'找不到 {p}')
-    return [(c['name'], c.get('text', '')) for c in json.load(open(p, encoding='utf-8'))]
+    return [(c['name'], c.get('say') or c.get('text', '')) for c in json.load(open(p, encoding='utf-8'))]
 
 
 rows = load()

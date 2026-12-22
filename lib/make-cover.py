@@ -1,19 +1,17 @@
 #!/usr/bin/env python3
-"""make-cover.py — 爆款风竖版封面（巨字 + 戏剧图 + 副标 + 品牌 tag）。
+"""make-cover.py — 给已批准背景做封面排版／修补（最多两行主旨标题 + 可选品牌 tag）。
 
 macOS 上用 /usr/bin/python3 跑（系统 python 自带 Pillow）。
 
 用法:
-  /usr/bin/python3 lib/make-cover.py --bg assets/bg.png --out cover.png \
-      --line1 "老外，都在算" --line2 "中国八字" \
-      --sub "而 AI 算它，已逼近人类冠军" \
-      --tag "品牌 · 一句定位"
+  /usr/bin/python3 lib/make-cover.py --bg assets/approved-bg.png --out cover.png \
+      --line1 "八字分析" --line2 "怎么核对" --tag "AuraMate 灵伴"
 
-设计要点（踩了 4 版视觉迭代定下来的）:
-  · 即使内容讲论文，封面也必须爆款风，不能学术风
-  · 顶部渐变压暗保证巨字可读；底部暗带托住 tag
-  · 强调靠「换色」不靠「加粗」——缩略图里粗细看不出来
-  · 每层文字都带黑描边，小屏不糊
+设计要点:
+  · 标题来自获批 cover_title，一个主旨最多两行，不默认加长副标
+  · 只在用户选择代码排版或需要修补时使用；默认新封面路线见 skills/cover-thumbnail/
+  · 局部压暗保证文字可读；品牌与必要声明最后叠加
+  · 最终逐字核对标题，并做全尺寸与平台 OCR 检查
 """
 import argparse, os, sys
 
@@ -105,5 +103,5 @@ if A.tag:
 base.convert('RGB').save(A.out, quality=95)
 print('saved', A.out, f'{W}×{H}')
 n = len(A.line1) + len(A.line2)
-if n > 12:
-    print(f'⚠ 巨字共 {n} 字（建议 ≤12）—— 字多就得降字号，冲击力会掉')
+if n > 20:
+    print(f'⚠ 标题共 {n} 字（提示线 20）—— 回到 script.md 删掉修饰词，只留一个主旨；改后需重新审批')

@@ -49,12 +49,16 @@ def nchar(t):                      # 纯汉字/数字/字母，不含标点
     return len(re.sub(r'[^\w]', '', t))
 
 
+def spoken(c):
+    return c.get('say') or c.get('text', '')
+
+
 # ---------- 逐句 ----------
 print(f"{'clip':8}{'字数':>5}{'纯字':>5}{'预估s':>7}  文本")
 total = pure = 0.0
 for i, c in enumerate(clips):
     name = c.get('name', f'#{i}')
-    t = (c.get('text') or '').strip()
+    t = spoken(c).strip()
     n, np_ = len(t), nchar(t)
     total += n
     pure += np_
@@ -63,7 +67,7 @@ for i, c in enumerate(clips):
     print(f'{name:8}{n:>5}{np_:>5}{est:>7.1f}  {head}')
 
     if not t:
-        hard.append(f'{name}: text 为空')
+        hard.append(f'{name}: say/text 为空')
         continue
     if est > A.max_beat:
         hard.append(f'{name}: 这一拍预估 {est:.1f}s，超过 {A.max_beat:.0f}s —— '
@@ -88,7 +92,7 @@ print(f'  {nclip} 句 · {int(total)} 字（含标点）/ {int(pure)} 纯字 · 
       f'预估 {est_total:.1f}s @ {A.rate} 字每秒')
 
 if nclip < 8 or nclip > 12:
-    soft.append(f'句数 {nclip} —— 真实交付的片子都落在 8–12 句')
+    soft.append(f'句数 {nclip} —— 历史短片常见 8–12 句，仅作提示；长片和系列片按内容需要拆分')
 if est_total < tmin:
     soft.append(f'预估 {est_total:.1f}s 短于目标下限 {tmin:.0f}s')
 if est_total > tmax:
@@ -96,7 +100,7 @@ if est_total > tmax:
 
 # 钩子具体性：第一句要有「人物 / 动作 / 数字」
 if clips:
-    h = (clips[0].get('text') or '')
+    h = spoken(clips[0])
     has_person = bool(re.search(r'[他她你我们那这][^\w]?|老板|朋友|对象|同事', h))
     has_num = bool(re.search(r'[0-9一二三四五六七八九十百千万第两半]', h))
     has_verb = bool(re.search(r'点开|翻|查|问|算|发|回|考|让|做|买|试|等|删|加|刷|存|欠|拼|冲|输|盯|排|测|填', h))
@@ -108,16 +112,12 @@ if clips:
         soft.append(f'钩子 {len(h)} 字 —— 心理/情感框的钩子建议 ≤25 砸得干脆；'
                     f'技术对比框要交代设置，长一点正常，自己判断')
 
-# 末句要收品牌（实测：真实交付的末句往往是最长的一句，因为要把产品讲完 —— 所以不卡字数，卡有没有收）
-if clips:
-    last = (clips[-1].get('text') or '')
-    if not re.search(r'[A-Za-z]{3,}|\.(net|com|cn)|官网|灵伴', last):
-        soft.append('末句没有出现品牌名/网址 —— 最后一句一般用来收品牌')
+# 结尾按题材完成论证、叙事或产品落点；不强制每条片都收品牌。
 
 # 开头重复用词：多句用同一个词起头 = 原地打转
 starts = {}
 for c in clips:
-    t = (c.get('text') or '')
+    t = spoken(c)
     if len(t) >= 2:
         starts.setdefault(t[:2], []).append(c.get('name'))
 for k, v in starts.items():
@@ -127,9 +127,9 @@ for k, v in starts.items():
 # 框定话术
 FRAMING = ['参考', '娱乐', '传统文化', '文化', '自我认知', '自我觉察', '换个角度',
            '你自己判断', '说法', '民俗', '国学']
-alltext = ''.join((c.get('text') or '') for c in clips)
+alltext = ''.join(spoken(c) for c in clips)
 if not any(k in alltext for k in FRAMING):
-    soft.append('全片没有框定话术 —— 建议至少一次把结果定性为「参考 / 换个角度认识自己 / 传统文化说法」')
+    soft.append('没有检测到框定话术 —— 须在前 15 秒内出现，或由全片常驻角标承担；只在片尾不算')
 
 # ---------- 输出 ----------
 for m in hard:
@@ -143,7 +143,7 @@ if hard:
 elif soft:
     print('  → 没有硬错误。提示项人工判一下，不是每条都必须改。')
 else:
-    print('  → 干净。下一步：跑 check-compliance.py，再去配音。')
+    print('  → 机械项干净。送审前还需 check-craft 与用户审批；gen-voice 会强制 production gate。')
 print('  ⚠ 预估时长只是估算 —— 配完音必须用 ffprobe 实测（lib/verify-audio.sh 会打印总时长）')
 
 sys.exit(1 if hard or (A.strict and soft) else 0)

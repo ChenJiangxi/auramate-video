@@ -1,4 +1,7 @@
-# 零 context 冒烟走查
+# 零 context 合成 fixture 冒烟走查
+
+**这条路径只验证工具链，不验证真实内容，也不构成审稿批准。** 它使用占位音和占位素材，
+真实项目仍必须执行 `skills/lingban-video-director/SKILL.md` 的完整稿、用户审批和配音前检查。
 
 **这条路径是真跑过的**：干净目录、干净克隆、**没有任何 API key**，
 从零走到 `AUDIT PASS`。`tests/validate.sh` 里有一段常驻断言每次都重跑它，
@@ -24,13 +27,13 @@ REPO=$(pwd)
 $REPO/lib/init-project.sh ~/work/my-first-video
 cd ~/work/my-first-video
 
-# ⑤ 写 topic.md + clips.json（怎么写见 skills/topic-and-script/）
+# ⑤ 仅为合成 fixture 写 script.md + clips.json（text=字幕，say=朗读）
 
-# ⑥ 两道闸门，定稿就跑
+# ⑥ fixture 技术检查（真实项目另跑 check-craft、人工审读和用户批准）
 /usr/bin/python3 $REPO/lib/check-script.py     --project . --target 40-60
 /usr/bin/python3 $REPO/lib/check-compliance.py --project .
 
-# ⑦ 没有 key / 没有素材 —— 先跑占位，把管线和节奏验对
+# ⑦ 合成 fixture 用占位音和占位素材跑管线；占位片绝不能交付
 $REPO/lib/make-placeholders.sh . --footage
 
 # ⑧ 一路出片
@@ -47,9 +50,11 @@ $REPO/lib/audit-video.sh --project . --video draft-v1.mp4 --target 40-60
 然后才是花钱和花力气的部分：
 
 ```bash
-# 真配音（需要 key，见 SECRETS-CHECKLIST.md）
-node $REPO/lib/gen-voice.mjs --sample --text "第一句" --out audio/samples/   # 先让人挑音色
-node $REPO/lib/gen-voice.mjs --clips clips.json --out audio/ --voice <选定> --speed 1.28 --force
+# 真项目：先获用户明确批准 script.md + clips.json，按 director 写 approval.json
+shasum -a 256 script.md clips.json
+# 真配音（需要 key；gen-voice 自动强制 production gate）
+node $REPO/lib/gen-voice.mjs --project . --sample --out audio/samples/   # 获批后让人挑音色
+node $REPO/lib/gen-voice.mjs --project . --clips clips.json --out audio/ --voice <选定> --speed 1.28 --force
 rm audio/.placeholder                     # ← 别忘了
 
 # 真素材
@@ -80,7 +85,7 @@ $REPO/lib/fit-vertical.sh footage/ext/x.mp4 work/v01.mp4 --dur 4.2 --ss 12
 `tests/validate.sh` 的「零 context 冒烟」一节每次都会：
 
 1. `init-project.sh` 建全新工程，并检查输出里**不许出现字面量 `<repo>`**；
-2. 故意写 5 句（比模板的 3 行多），检查 `shots.tsv` 缺的拍**被自动补齐**；
+2. 故意写 5 句（超过初始模板），检查缺失的 `shots.tsv` 拍**被自动补齐**；
 3. 全程无 key 走到出片，校验 1080×1920；
 4. 跑 `audit-video.sh`，检查它**点名了占位配音**。
 

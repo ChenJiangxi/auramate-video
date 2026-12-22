@@ -10,16 +10,16 @@
 #   --force     覆盖已有的 audio/*.mp3（默认跳过已存在的，免得盖掉真配音）
 #
 # 产物:
-#   audio/cNN.mp3                      正弦占位音，时长 = 该句字数 ÷ rate（默认实测 6.35 字/秒）
+#   audio/cNN.mp3                      正弦占位音，时长 = 该句 say（旧工程回退 text）字数 ÷ rate
 #   audio/.placeholder                 标记文件 —— 提醒你这些不是真配音
 #   --footage 时另有:
 #     footage/ext/placeholder-horiz.mp4  1920×1080 横屏（喂 celeb）
 #     footage/rec/placeholder-vert.mp4   720×1280 竖版（喂 full）
 #     html/beats/placeholder-card.mp4    1080×1920 卡（喂 card）
 #
-# 为什么值得先跑占位:
-#   · 没 key 的 agent 也能验证「时间轴 / 分镜覆盖 / 字幕条数 / 画面构成」全对，
-#     再去花 TTS 额度。
+# 为什么值得跑占位:
+#   · examples/ 的合成 fixture 没 key 也能验证「时间轴 / 分镜覆盖 / 字幕条数 / 画面构成」。
+#   · 真实工程须先完成完整稿与用户审批；占位粗剪不能绕过审批，也不能交付。
 #   · 占位音时长按真实语速算，所以粗剪出来的节奏跟成片接近。
 #
 # 🔴 占位配音**绝不能交付**。verify-audio / audit 都会照常通过（它们只看时长和响度），
@@ -59,7 +59,8 @@ done < <(/usr/bin/env python3 -c '
 import json,sys
 rate=float(sys.argv[2])
 for c in json.load(open(sys.argv[1], encoding="utf-8")):
-    print(c["name"] + "\t" + str(max(1.2, round(len(c.get("text","")) / rate, 2))))
+    spoken=c.get("say") or c.get("text","")
+    print(c["name"] + "\t" + str(max(1.2, round(len(spoken) / rate, 2))))
 ' "$PROJECT/clips.json" "$RATE")
 
 cat > "$PROJECT/audio/.placeholder" <<EOF
