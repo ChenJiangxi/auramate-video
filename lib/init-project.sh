@@ -88,8 +88,8 @@ repo:   ${REPO}
 有 key 之后（gen-voice 会再次强制检查审批与双指纹）:
   6. 音色采样让人挑: node ${REPO}/lib/gen-voice.mjs --project . --sample --out audio/samples/
      采样默认用首个获批 say/text；--text 也只能逐字引用获批句。
-  7. 全量配音:       node ${REPO}/lib/gen-voice.mjs --project . --clips clips.json --out audio/ --voice <选定> --speed 1.28
-  8. 配音自检:       ${REPO}/lib/verify-audio.sh audio clips.json   # 通过后删掉 audio/.placeholder
+  7. 全量配音:       node ${REPO}/lib/gen-voice.mjs --project . --clips clips.json --out audio/ --voice <选定> --speed 1.28 --force
+  8. 配音自检:       ${REPO}/lib/verify-audio.sh audio clips.json --require-fingerprint   # 全部成功后 gen-voice 自动删除 .placeholder
 
 素材（按目录约定摆，audit 靠它统计画面构成）:
   footage/ext/ 真实切片   footage/rec/ 产品录屏   html/beats/ 卡片

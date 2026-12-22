@@ -118,6 +118,7 @@ node lib/storyboard.js --project .        # 读 storyboard.json，渲染到 html
 ```bash
 lib/zoom-crop.sh rec.webm out.mp4 --ss 8 --grid            # 导网格样帧量坐标
 lib/zoom-crop.sh rec.webm work/v05.mp4 --dur 4.2 --ss 6 --zoom 1.5 --cy 0.45
+# 以下两步含 URL，仅平台明确允许时使用；抖音默认裁掉地址栏，不套浏览器壳
 /usr/bin/python3 lib/browser-chrome.py --url <域名> --path " / <路径>" --out assets/chrome.png
 lib/wrap-chrome.sh rec.mp4 work/v05.mp4 --chrome assets/chrome.png --dur 4.2 --freeze
 ```
@@ -161,7 +162,7 @@ c03	motion	footage/rec/report.webm	14	--move punch-in --to 640:850:40:180	成段
 node lib/gen-voice.mjs --project . --sample --out audio/samples/
 
 # 定了音色再全量生成；gen-voice 强制检查审批，实际朗读 say
-MINIMAX_API_KEY=... node lib/gen-voice.mjs --project . --clips clips.json --out audio/ --voice presenter_male --speed 1.28
+MINIMAX_API_KEY=... node lib/gen-voice.mjs --project . --clips clips.json --out audio/ --voice presenter_male --speed 1.28 --force
 ```
 
 生成后**必须逐个检查文件非空**——TTS 失败会写出 0 字节文件，后面 concat 悄悄少一拍：
@@ -345,7 +346,8 @@ lib/burn-subs.sh <slug>-nosub.mp4 <slug>-v1.mp4
 
 **时间轴必须和 build 用同一个 GAP**，否则字幕整体漂移。两边都从 `clips.json` + `ffprobe` 算，别手写时间。
 
-某几拍的画面自带大字（数据卡、榜单）时，把这些 clip 加进 `--skip` 列表，别叠双层字。
+画面自带大字时先调整卡片排版，完整字幕照常渲染。只有当前 clip 的完整 `text` 已在整个口播区间
+清晰可见时才 `--skip`，并在审计中传同一个 `--visible-text` 名单接受逐拍人工确认；短标题不算。
 
 ---
 
@@ -380,7 +382,7 @@ lib/package-delivery.sh --video <slug>-v3.mp4 --cover cover.png --caption captio
 [ ] 逐拍 work/vNN.mp4 都存在且时长 == T_cNN
 [ ] concat 后 video.mp4 时长 ≈ Σ(T_cNN)
 [ ] mux 后有音轨，ffprobe 看得到 aac
-[ ] 字幕条数 == 拆句数
+[ ] manifest.json 覆盖所有非 visible-text 拍的当前 text；豁免拍完整文字全程可见
 [ ] verify-output.sh 全绿
 [ ] 交付包打好，文件名唯一带版本
 ```
@@ -400,5 +402,5 @@ lib/package-delivery.sh --video <slug>-v3.mp4 --cover cover.png --caption captio
 | 成片没声音 | 逐拍编码忘了 `-an`，或 mux 少了 `-map` |
 | build 报「shots.tsv 里没有 cNN」 | 加了句子但 shots.tsv 没跟着加行 | `make-placeholders.sh --footage` 会补齐；手写时一句一行别漏 |
 | `--out` 写相对路径结果文件跑到奇怪的地方 | 相对路径按**当前工作目录**解，不是按 `--project` | 要么用绝对路径，要么先 `cd` 到你想要的输出目录 |
-| 配音是占位音却一路通过审计 | `verify-audio` 只看时长和响度 | 留意 `audio/.placeholder`；`audit-video.sh` 会点名 |
+| 配音是占位音却一路通过审计 | 旧审计只警告 `.placeholder` | 真实审计现在硬失败；用 `gen-voice.mjs` 全部重配并生成有效音频指纹，只有 `--fixture` 样例例外 |
 | 字幕整体偏移固定值 | build 和 gen-subs 的 GAP 不一致 |

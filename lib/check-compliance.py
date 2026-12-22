@@ -74,8 +74,10 @@ AP.add_argument('--strict', action='store_true', help='WARN 也算失败')
 A = AP.parse_args()
 
 sources = []          # (label, text)
+narration = []        # 只含实际口播/字幕，不让 topic 或 caption 冒充前 15 秒框定
 if A.text:
     sources.append(('--text', A.text))
+    narration.append(A.text)
 for f in A.file:
     if os.path.exists(f):
         sources.append((f, open(f, encoding='utf-8').read()))
@@ -88,8 +90,10 @@ if A.project:
         for c in json.load(open(cj, encoding='utf-8')):
             name = c.get('name', '?')
             sources.append((f"clips.json:{name}:text", c.get('text', '')))
+            narration.append(c.get('text', ''))
             if c.get('say') and c.get('say') != c.get('text'):
                 sources.append((f"clips.json:{name}:say", c['say']))
+                narration.append(c['say'])
     for fn in ('topic.md', 'caption.txt'):
         p = os.path.join(P, fn)
         if os.path.exists(p):
@@ -125,7 +129,7 @@ for label, word, fix, text in warns:
     print(f'      {excerpt(text, word)}')
     print(f'      → {fix}')
 
-framed = any(k in all_text for k in FRAMING)
+framed = any(k in ''.join(narration) for k in FRAMING)
 if not framed:
     print('  ○ INFO  没有检测到框定话术 —— 前 15 秒内或全片常驻角标必须明确「参考 / 自我觉察 / 传统文化说法 / 娱乐」')
 else:

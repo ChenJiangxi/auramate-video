@@ -165,12 +165,22 @@ python3 skills/lingban-video-director/scripts/check-production-gate.py \
 ```
 
 已有录像只剪原声、没有新增 TTS 时不需要本检查；有新增旁白时，准备其连续 `script.md`、
-`clips.json` 和单篇 `approval.json`，并走：
+`clips.json` 和单篇 `approval.json`。在审批前把原素材转写稿路径写进 `script.md` frontmatter，
+让后续配音和交付审计都能复核：
+
+```yaml
+script_type: edit
+transcript: transcript.txt
+```
+
+然后运行：
 
 ```bash
 python3 skills/lingban-video-director/scripts/check-production-gate.py \
-  --project <工程目录> --type edit --transcript <非空原素材转写稿路径>
+  --project <工程目录> --type edit
 ```
+
+`--transcript <路径>` 仅作显式路径模式的临时覆盖；不要只靠在配音命令里传一次，否则交付审计找不到它。
 
 检查通过只代表「文稿、分段与审批记录一致」，不代表逻辑真的好。逻辑仍由人审。
 检查器不能证明审批记录确实来自用户；常见数字读法会核对，特殊分数、约数和语境仍需人工复核。

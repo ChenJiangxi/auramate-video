@@ -6,7 +6,8 @@ description: 用 MiniMax T2A v2 生成口播配音——完整稿获批后选择
 # tts-voiceover — 配音
 
 **完整稿和 `clips.json` 获批后，配音先于画面合成，配音时长决定后面一切。** 视频每一拍多长 =
-这句配音多长 + GAP。字幕读 `text`，TTS 只读 `say`（旧工程缺 `say` 时回退到 `text`）。
+这句配音多长 + GAP。字幕读 `text`，真实 TTS 只读 `say`。代码对缺失 `say` 的旧数据可回退到 `text`，
+但那只用于兼容占位与检查工具；真实工程必须先补齐 `say` 并通过 production gate，不能借回退绕过审批。
 反过来做（先定画面长度再让配音去凑）必然出现死寂空档。
 
 ---
@@ -50,11 +51,15 @@ MINIMAX_API_KEY=... node lib/gen-voice.mjs --project . --sample --out audio/samp
 # 也可 --text 指定另一句，但必须逐字来自获批 clips.json，不能借采样改稿
 # 2) 定了音色再全量；实际请求文本来自 say
 MINIMAX_API_KEY=... node lib/gen-voice.mjs --project . \
-    --clips clips.json --out audio/ --voice presenter_male --speed 1.28
+    --clips clips.json --out audio/ --voice presenter_male --speed 1.28 --force
 ```
 
 检查失败就不调用 TTS。单篇改稿须回到 `script.md`，同步 `clips.json` 并重新审批双指纹；
 系列授权只免逐集送审，不免全文覆盖和 `text/say` 一致性。素材剪辑新增旁白走 director 的 `edit` 路线。
+
+全量配音写入 `audio/.tts-fingerprint.json`，绑定原始 `clips.json`、音色、模型、语速和每段 MP3 的 SHA-256。
+只有稿件、参数和音频文件指纹都一致时才允许复用；占位音、旧稿、换音色、换参数或被替换的 MP3 都会重新生成。全部成功后脚本自动删除 `.placeholder`，
+任一失败则删除音频指纹，交付审计会失败。音色采样任一失败也返回非零退出码，不能当作全部成功。
 
 ---
 
@@ -101,11 +106,11 @@ MINIMAX_API_KEY=... node lib/gen-voice.mjs --project . \
 TTS 失败会写出 0 字节或极短文件，concat 时悄悄少一拍，成品音画全错位。
 
 ```bash
-lib/verify-audio.sh audio/ clips.json
+lib/verify-audio.sh audio/ clips.json --require-fingerprint
 ```
 
-它检查：文件存在且非空 / 能被 ffprobe 解析 / 时长在合理区间 / `max_volume` 不是静音 /
-字数÷时长 在 2.5–8 字每秒（偏离说明语速参数错了或文本没对上）。
+它检查：音频指纹对应当前 `clips.json` 和每段 MP3 / 文件非空 / 能被 ffprobe 解析 / 时长合理 /
+`max_volume` 不是静音 / 字数÷时长在 2.5–8 字每秒。交付审计还会把任何 `.placeholder` 标记判为硬失败。
 
 ---
 

@@ -34,7 +34,8 @@ cat __REPO__/skills/lingban-video-director/SKILL.md
 
 1. **合规优先于一切**（命理/玄学题材）。宣扬封建迷信必违规；讲 AI 算命、讲产品功能不违规。
    选题定了先跑 `check-compliance.py`，有 BLOCK 就别往下做。
-2. **真实素材 > 自己画的卡。** 卡只能当标题/钩子/数据展示，**不许整片都是卡**。
+2. **真实证据不能用生成画面冒充。** 产品与真人证据用真实素材；历史、哲学和数据叙事可按
+   `docs/visual-style-playbook.md` 做风格化动画，但不能整片都是静态字卡与循环推拉。
 3. **数字绝不编。** 测评分数、统计数字只用真跑出来的值。
 4. **完整稿获批后才制作。** 知识／观点片先写 `script.md` 文章，其他原创片写连续稿；
    `clips.json` 草案的 `text` 完整覆盖正文，`say` 只适配朗读。单篇双指纹，改稿重新审批。
@@ -56,9 +57,9 @@ cat __REPO__/skills/lingban-video-director/SKILL.md
 | 选择画面风格 | `__REPO__/docs/visual-style-playbook.md` |
 | 确认题材能不能做 | `__REPO__/skills/compliance-redlines/SKILL.md` |
 | 竖版短视频完整管线 | `__REPO__/skills/vertical-shortform/SKILL.md` |
-| 扒外部真实切片 | `__REPO__/skills/real-clip-mashup/SKILL.md` |
-| 录自家产品界面 | `__REPO__/skills/product-demo/SKILL.md` |
-| 大字卡 / 数据榜 | `__REPO__/skills/html-motion-cards/SKILL.md` |
+| 扒外部真实切片 | 原创片先读 `__REPO__/skills/lingban-video-director/SKILL.md` 并获批 → `__REPO__/skills/real-clip-mashup/SKILL.md` |
+| 录自家产品界面 | 原创片先读 `__REPO__/skills/lingban-video-director/SKILL.md` 并获批 → `__REPO__/skills/product-demo/SKILL.md` |
+| 大字卡 / 数据榜 | 原创片先读 `__REPO__/skills/lingban-video-director/SKILL.md` 并获批 → `__REPO__/skills/html-motion-cards/SKILL.md` |
 | 配音 | `__REPO__/skills/tts-voiceover/SKILL.md` |
 | 字幕 | `__REPO__/skills/subtitles/SKILL.md` |
 | 封面 | `__REPO__/skills/cover-thumbnail/SKILL.md` |
@@ -91,7 +92,7 @@ $R/lib/make-placeholders.sh . --footage
 # 5. 真配音（gen-voice 自动强制 production gate；采样也只能读获批句）
 node $R/lib/gen-voice.mjs --project . --sample --out audio/samples/
 node $R/lib/gen-voice.mjs --project . --clips clips.json --out audio/ --voice presenter_male --speed 1.28 --force
-$R/lib/verify-audio.sh audio clips.json && rm -f audio/.placeholder
+$R/lib/verify-audio.sh audio clips.json --require-fingerprint
 
 # 4. 素材（按目录约定摆：footage/ext=真实切片 footage/rec=产品录屏 html/beats=卡）
 $R/lib/fetch-clip.sh search "关键词" -n 8
@@ -101,7 +102,8 @@ node $R/lib/storyboard.js --project .                     # 卡：写 storyboard
 
 # 5. 合成 → 字幕 → 审计
 $R/lib/build-vertical.sh --project . --out draft-nosub.mp4
-/usr/bin/python3 $R/lib/gen-subs.py --project . --skip <自带大字的拍>
+/usr/bin/python3 $R/lib/gen-subs.py --project .
+# 只有完整 text 全程可见的拍才可 --skip；审计时传同一个 --visible-text 名单
 $R/lib/burn-subs.sh draft-nosub.mp4 draft-v1.mp4 --manifest subs/manifest.tsv
 $R/lib/audit-video.sh --project . --video draft-v1.mp4 --target 40-60
 

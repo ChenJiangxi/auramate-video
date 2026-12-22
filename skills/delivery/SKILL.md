@@ -27,10 +27,14 @@ description: 把成片交付出去——唯一文件名铁律、zip 打包、故
 ```bash
 lib/package-delivery.sh \
   --video 财库-存不住钱-v3.mp4 \
+  --project . --target 40-60 \
   --cover cover.png \
   --caption caption.txt \
   --out "财库-存不住钱-v3-交付包.zip"
 ```
+
+打包命令会先自动运行同一套交付审计，失败就不生成 zip。`--target` 默认宽区间只为兼容长片，
+有明确平台目标时像示例一样显式传入；合成样例用 `--fixture`，原声 `edit` 用 `--original-audio`。
 
 包内结构：
 
@@ -87,7 +91,9 @@ ffmpeg -i final.mp4 -vf "select='not(mod(n,90))',scale=360:-1,tile=4x3" \
 ## 六、交付前最后一遍
 
 ```bash
-lib/audit-video.sh --project . --video <成片.mp4> --target 40-60   # 八项机械检查一次跑完
+lib/audit-video.sh --project . --video <成片.mp4> --target 40-60   # 审批、音频指纹 + 机械检查
+# 真实工程仍带 audio/.placeholder 或音频指纹过期会硬失败；--fixture 只用于明确合成样例。
+# edit 只剪原素材原声且无新增 TTS 时改用 --original-audio；新增旁白不得使用。
 ```
 
 见 `skills/quality-gate/`。
@@ -95,10 +101,12 @@ lib/audit-video.sh --project . --video <成片.mp4> --target 40-60   # 八项机
 再人工确认（机器判断不了的）：
 
 ```
-[ ] 第一句是钩子且具体
-[ ] 每句台词都有对应画面
+[ ] 首句独立能懂、具体诚实，正文最迟 15 秒内开始兑现
+[ ] 每段台词都有对应画面，没有漏句或原地循环
 [ ] 数字全是真值
-[ ] 网址 / 品牌名正确
+[ ] logo + AuraMate 灵伴贯穿全片，最后一帧仍在
+[ ] 框定话术在前 15 秒内出现，或由全片常驻角标承担；只在片尾不算
+[ ] --visible-text 的每一拍，当前完整 text 在整个口播区间都已清晰可见；否则不得 --skip
 [ ] 配音情绪对不对 —— 这条只能人类听
 [ ] 合规三问：没承诺玄学结果 / 没替代医疗投资决策 / 拿掉产品后这是科普或情绪内容
 ```

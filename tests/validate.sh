@@ -117,8 +117,8 @@ done < <(find lib tests examples install.sh -name '*.sh' -not -path '*/work/*' 2
 
 while IFS= read -r f; do
   /usr/bin/env python3 -m py_compile "$f" 2>/dev/null && ok "$(basename "$f")" || bad "$f python 语法错误"
-done < <(find lib tests -name '*.py' 2>/dev/null | sort)
-rm -rf lib/__pycache__ tests/__pycache__ 2>/dev/null
+done < <(find lib tests skills -name '*.py' 2>/dev/null | sort)
+find lib tests skills -type d -name __pycache__ -prune -exec rm -rf {} + 2>/dev/null
 
 while IFS= read -r f; do
   node --check "$f" 2>/dev/null && ok "$(basename "$f")" || bad "$f node 语法错误"
@@ -128,8 +128,9 @@ done < <(find lib -name '*.mjs' -o -name '*.js' 2>/dev/null | sort)
 sec "install 三种 target"
 IT="$ROOT/tests/fixtures/inst"; rm -rf "$IT"; mkdir -p "$IT/claude" "$IT/codex"
 if "$ROOT/install.sh" claude "$IT/claude" >/dev/null 2>&1 \
-   && [ -d "$IT/claude/.claude/skills/video-master" ]; then
-  ok "claude target：skills 复制到 .claude/skills/"
+   && [ -d "$IT/claude/.claude/skills/video-master" ] \
+   && [ -f "$IT/claude/.claude/skills/lingban-video-director/scripts/check-production-gate.py" ]; then
+  ok "claude target：skills 与 director 检查脚本完整复制"
 else bad "claude target 失败"; fi
 if "$ROOT/install.sh" codex "$IT/codex" >/dev/null 2>&1 && [ -f "$IT/codex/AGENTS.md" ]; then
   if grep -q '__REPO__' "$IT/codex/AGENTS.md"; then bad "AGENTS.md 里还有没替换的占位符"
@@ -444,7 +445,7 @@ if "$ROOT/lib/build-vertical.sh" --project "$ZC" --out "$ZC/draft-nosub.mp4" >/t
   h=$(ffprobe -v error -select_streams v:0 -show_entries stream=height -of csv=p=0 "$ZC/draft-v1.mp4")
   [ "$w" = 1080 ] && [ "$h" = 1920 ] && ok "无 key 也出片：${w}×${h}" || bad "出片 ${w}×${h}"
 else bad "无 key 路径出片失败"; sed -n '1,10p' /tmp/av-zc2.log /tmp/av-zc4.log; fi
-if "$ROOT/lib/audit-video.sh" --project "$ZC" --video "$ZC/draft-v1.mp4" --target 10-40 >/tmp/av-zc5.log 2>&1; then
+if "$ROOT/lib/audit-video.sh" --fixture --project "$ZC" --video "$ZC/draft-v1.mp4" --target 10-40 >/tmp/av-zc5.log 2>&1; then
   grep -q '占位配音' /tmp/av-zc5.log && ok "audit 点名了占位配音（不会静默当成能交付）" \
     || bad "audit 没识别出占位配音"
 else bad "audit 在零 context 工程上失败"; sed -n '1,30p' /tmp/av-zc5.log; fi
@@ -461,7 +462,7 @@ rm -rf "$DV/audio" "$DV/html" "$DV/work" "$DV/subs" "$DV"/demo-*.mp4
 if "$ROOT/lib/make-placeholders.sh" "$DV" >/tmp/av-dv0.log 2>&1 \
    && node "$ROOT/lib/storyboard.js" --project "$DV" >/tmp/av-dv1.log 2>&1 \
    && "$ROOT/lib/build-vertical.sh" --project "$DV" --out "$DV/demo-nosub.mp4" >/tmp/av-dv2.log 2>&1 \
-   && /usr/bin/python3 "$ROOT/lib/gen-subs.py" --project "$DV" --skip c03 --no-merge >/tmp/av-dv3.log 2>&1 \
+   && /usr/bin/python3 "$ROOT/lib/gen-subs.py" --project "$DV" --no-merge >/tmp/av-dv3.log 2>&1 \
    && "$ROOT/lib/burn-subs.sh" "$DV/demo-nosub.mp4" "$DV/demo-v1.mp4" \
         --manifest "$DV/subs/manifest.tsv" >/tmp/av-dv4.log 2>&1; then
   w=$(ffprobe -v error -select_streams v:0 -show_entries stream=width  -of csv=p=0 "$DV/demo-v1.mp4")
@@ -471,7 +472,7 @@ if "$ROOT/lib/make-placeholders.sh" "$DV" >/tmp/av-dv0.log 2>&1 \
   # 渲出来的卡不许比这一拍短，否则那一拍会黑屏（真踩过）
   grep -q '还短' /tmp/av-dv1.log && bad "有卡比这一拍短 —— 加大 storyboard.js --margin" \
     || ok "5 张卡都不短于对应拍长"
-  if "$ROOT/lib/audit-video.sh" --project "$DV" --video "$DV/demo-v1.mp4" --target 15-30 >/tmp/av-dv5.log 2>&1; then
+  if "$ROOT/lib/audit-video.sh" --fixture --project "$DV" --video "$DV/demo-v1.mp4" --target 15-30 >/tmp/av-dv5.log 2>&1; then
     ok "模板预览片过审计（README 里引用的输出仍然成立）"
   else bad "demo 没过审计"; grep '✗' /tmp/av-dv5.log | sed 's/^/    /'; fi
 else
@@ -484,13 +485,13 @@ fi
 # ---------------------------------------------------------------- 3.4
 sec "脚本 linter"
 # 真实发过的稿子必须放行（阈值不能严到把已交付内容判成错）
-REAL=/Users/macmini003/ops-bilibili/projects/xuanxue-loop/clips.json
+REAL="$ROOT/examples/demo-vertical/clips.json"
 if [ -f "$REAL" ]; then
   if /usr/bin/python3 lib/check-script.py --clips "$REAL" --target 40-60 >/tmp/av-sreal.log 2>&1; then
-    ok "真实交付稿放行（阈值没有过严）"
-  else bad "真实交付稿被判硬错误 —— 阈值过严"; grep '✗' /tmp/av-sreal.log; fi
+    ok "仓库内交付 demo 稿放行（阈值没有过严）"
+  else bad "交付 demo 稿被判硬错误 —— 阈值过严"; grep '✗' /tmp/av-sreal.log; fi
 else
-  printf '  ○ 跳过真实稿回归（本机没有 %s）\n' "$REAL"
+  printf '  ○ 跳过交付稿回归（缺少 %s）\n' "$REAL"
 fi
 if /usr/bin/python3 lib/check-script.py --project tests/fixtures/script-bad --target 40-60 >/tmp/av-sbad.log 2>&1; then
   bad "坏稿没被拦住（应 exit 1）"
@@ -606,7 +607,7 @@ else
 
     # ---- 质量闸门 ----
     cp "$EX/hello-v1.mp4" "$EX/hello-demo-v1.mp4"
-    if "$ROOT/lib/audit-video.sh" --project "$EX" --video "$EX/hello-demo-v1.mp4" \
+    if "$ROOT/lib/audit-video.sh" --fixture --project "$EX" --video "$EX/hello-demo-v1.mp4" \
          --target 5-30 >/tmp/av-audit.log 2>&1; then
       grep -q '^  画面构成:' /tmp/av-audit.log && ok "audit 通过，画面构成 $(grep -m1 '^  画面构成:' /tmp/av-audit.log | sed 's/^  画面构成: //')" \
         || bad "audit 没统计画面构成"
@@ -616,7 +617,7 @@ else
     ffmpeg -nostdin -y -v error -f lavfi -i "testsrc2=size=640x360:rate=30:duration=6" \
       -f lavfi -i "sine=frequency=300:duration=6" -c:v libx264 -crf 28 -pix_fmt yuv420p \
       -c:a aac -shortest "$EX/bad-v1.mp4" 2>/dev/null
-    if "$ROOT/lib/audit-video.sh" --project "$EX" --video "$EX/bad-v1.mp4" --target 5-30 >/tmp/av-audit2.log 2>&1; then
+    if "$ROOT/lib/audit-video.sh" --fixture --project "$EX" --video "$EX/bad-v1.mp4" --target 5-30 >/tmp/av-audit2.log 2>&1; then
       bad "坏成片（640×360）没被 audit 拦住"
     else ok "坏成片被 audit 拦下"; fi
     rm -f "$EX/hello-demo-v1.mp4" "$EX/bad-v1.mp4"

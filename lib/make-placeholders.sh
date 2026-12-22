@@ -22,8 +22,8 @@
 #   · 真实工程须先完成完整稿与用户审批；占位粗剪不能绕过审批，也不能交付。
 #   · 占位音时长按真实语速算，所以粗剪出来的节奏跟成片接近。
 #
-# 🔴 占位配音**绝不能交付**。verify-audio / audit 都会照常通过（它们只看时长和响度），
-#    所以自己盯着 audio/.placeholder 这个标记，换成真配音后删掉它。
+# 🔴 占位配音**绝不能交付**。verify-audio 的时长和响度检查可能通过，所以真实 audit 会把
+#    .placeholder 直接判为硬失败；只有显式 --fixture 的合成样例可用占位音演示管线。
 set -euo pipefail
 FF=${FF:-ffmpeg}
 PROJECT="${1:-}"; shift 2>/dev/null || true
@@ -66,7 +66,7 @@ for c in json.load(open(sys.argv[1], encoding="utf-8")):
 cat > "$PROJECT/audio/.placeholder" <<EOF
 这些是 make-placeholders.sh 造的**占位正弦音**，不是真配音。
 时长按 ${RATE} 字/秒 估算，用来先跑通管线。
-换成真配音（lib/gen-voice.mjs）之后删掉本文件。
+全部真配音成功后 gen-voice.mjs 会自动删除本文件；失败时保留，审计也会拦截。
 EOF
 echo "  → 标记 audio/.placeholder（换成真配音后删掉）"
 
@@ -93,5 +93,8 @@ echo "  ${REPO}/lib/build-vertical.sh --project ${PROJECT} --out draft-nosub.mp4
 echo "  /usr/bin/python3 ${REPO}/lib/gen-subs.py --project ${PROJECT}"
 echo "  ${REPO}/lib/burn-subs.sh draft-nosub.mp4 draft-v1.mp4 --manifest ${PROJECT}/subs/manifest.tsv"
 echo "  ${REPO}/lib/audit-video.sh --project ${PROJECT} --video draft-v1.mp4"
+echo "  （真实工程：占位音会让审计失败，这是预期；成功重配后再审计。）"
+echo "  仅限明确合成 fixture 的演示审计："
+echo "  ${REPO}/lib/audit-video.sh --fixture --project ${PROJECT} --video draft-v1.mp4"
 echo
-echo "🔴 占位配音绝不能交付。拿到 key 后用 lib/gen-voice.mjs 覆盖，再删掉 audio/.placeholder。"
+echo "🔴 占位配音绝不能交付。用 lib/gen-voice.mjs 全部重配成功后才会自动删除 audio/.placeholder。"

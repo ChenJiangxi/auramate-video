@@ -4,18 +4,20 @@
 # 用法:
 #   audit-video.sh --project <dir> [--video <成片.mp4>]
 #        [--target 40-60] [--rate 6.35] [--w 1080] [--h 1920] [--fps 30]
-#        [--gap 0.25] [--strict]
+#        [--gap 0.25] [--strict] [--visible-text c01,c02]
+#        [--fixture 仅限明确合成样例：跳过审批与真实音频指纹]
+#        [--original-audio 仅限 edit 原素材原声、无新增 TTS]
 #
 # 检查什么（机器能判的全在这）:
-#   ① 脚本      check-script.py     句长 / 单拍时长 / ta / 钩子具体性
+#   ① 审批+脚本 production-gate + check-script（fixture / 原声 edit 走显式例外）
 #   ② 合规      check-compliance.py 封建迷信红线，有 BLOCK 直接失败
-#   ③ 配音      verify-audio.sh     每句非空 / 时长合理 / 不是静音
+#   ③ 配音      verify-audio.sh     每句非空 / 时长合理 / 当前 clips 音频指纹 / 非占位
 #   ④ 分镜      shots.tsv 覆盖每一拍，素材存在且够长
 #   ⑤ 画面构成  按素材来源统计 卡片 / 真实切片 / 产品录屏 各占多少时长
 #   ⑤b 清晰度    每拍源分辨率 → 放大倍数（>2× 判失败，>1.3× 提示）
-#   ⑥ 字幕      条数 == 拆句数，没有漏行
+#   ⑥ 字幕      manifest.json 绑定 clips / 音频 / GAP，并与实际烧录 TSV 逐行一致
 #   ⑦ 成片      画幅 / 帧率 / 音轨 / faststart / 时长区间 / **静音段 + 末尾有没有声**
-#   ⑧ 交付      文件名唯一带版本；交付包四件套是否齐
+#   ⑧ 交付提示  文件名版本号、同目录封面／文案；故事板和 zip 由交付流程另验
 #
 # 判不了的（只有人能判）会单独列成一张清单，别把它们当成「已通过」。
 #
@@ -26,7 +28,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 PY=/usr/bin/python3
 [ -x "$PY" ] || PY=python3
 
-PROJECT=""; VIDEO=""; TARGET="40-60"; RATE=6.35; W=1080; H=1920; FPS=30; GAP=0.25; STRICT=0
+PROJECT=""; VIDEO=""; TARGET="40-60"; RATE=6.35; W=1080; H=1920; FPS=30; GAP=0.25; STRICT=0; FIXTURE=0; ORIGINAL=0; VISIBLE=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --project) PROJECT="$2"; shift 2;;
@@ -38,12 +40,16 @@ while [ $# -gt 0 ]; do
     --fps) FPS="$2"; shift 2;;
     --gap) GAP="$2"; shift 2;;
     --strict) STRICT=1; shift;;
+    --fixture) FIXTURE=1; shift;;
+    --original-audio) ORIGINAL=1; shift;;
+    --visible-text) VISIBLE="$2"; shift 2;;
     -h|--help) sed -n '2,22p' "$0"; exit 0;;
     *) echo "unknown arg: $1" >&2; exit 2;;
   esac
 done
 [ -n "$PROJECT" ] && [ -d "$PROJECT" ] || { echo "需要 --project <dir>" >&2; exit 2; }
 PROJECT="$(cd "$PROJECT" && pwd)"
+[ "$FIXTURE" = 1 ] && [ "$ORIGINAL" = 1 ] && { echo "--fixture 与 --original-audio 不能同时使用" >&2; exit 2; }
 
 hard=0; soft=0
 sec(){ printf '\n\033[1m── %s\033[0m\n' "$1"; }
@@ -54,8 +60,20 @@ skip(){ printf '  ○ %s\n' "$1"; }
 
 echo "audit: $PROJECT"
 
-# ---------------------------------------------------------------- ① 脚本
-sec "① 脚本"
+# ---------------------------------------------------------------- ① 审批 + 脚本
+sec "① 审批 / 脚本"
+if [ "$FIXTURE" = 0 ] && [ "$ORIGINAL" = 0 ]; then
+  if "$PY" "$HERE/../skills/lingban-video-director/scripts/check-production-gate.py" \
+      --project "$PROJECT" >/tmp/av-au-gate.log 2>&1; then
+    ok "完整稿、clips 覆盖与审批指纹有效"
+  else
+    bad "production gate 未通过"; sed -n '1,12p' /tmp/av-au-gate.log | sed 's/^/    /'
+  fi
+elif [ "$ORIGINAL" = 1 ]; then
+  skip "edit 原素材原声、无新增 TTS：按 director 例外不检查新增旁白审批与音频指纹"
+else
+  skip "明确合成 fixture：不检查内容审批与真实音频指纹"
+fi
 if [ -f "$PROJECT/clips.json" ]; then
   if "$PY" "$HERE/check-script.py" --project "$PROJECT" --rate "$RATE" --target "$TARGET" >/tmp/av-au-s.log 2>&1; then
     ok "$(grep -m1 '句 ·' /tmp/av-au-s.log | sed 's/^ *//')"
@@ -64,29 +82,45 @@ if [ -f "$PROJECT/clips.json" ]; then
   else
     bad "脚本有硬错误"; grep '✗' /tmp/av-au-s.log | sed 's/^/    /'
   fi
+elif [ "$ORIGINAL" = 1 ]; then
+  skip "edit 原素材没有新增旁白 clips.json"
 else bad "缺 clips.json"; fi
 
 # ---------------------------------------------------------------- ② 合规
 sec "② 合规"
 if "$PY" "$HERE/check-compliance.py" --project "$PROJECT" >/tmp/av-au-c.log 2>&1; then
   ok "$(grep -m1 'BLOCK ' /tmp/av-au-c.log | sed 's/^ *//')"
-  grep -q '框定话术 无' /tmp/av-au-c.log && warn "全片没有框定话术"
+  grep -q '框定话术 无' /tmp/av-au-c.log && warn "旁白没有框定话术；前 15 秒或全片常驻角标必须补上"
   n=$(grep -c '^  ! WARN' /tmp/av-au-c.log || true)
   [ "$n" -gt 0 ] && warn "有 ${n} 条 WARN 需人工确认"
 else
-  bad "合规有 BLOCK —— 必须改完才能发"; grep 'BLOCK \[' /tmp/av-au-c.log | sed 's/^/    /'
+  if [ "$ORIGINAL" = 1 ] && grep -q '没东西可查' /tmp/av-au-c.log; then
+    skip "edit 原素材无新增旁白或平台文案可供词表扫描；语义仍须人工审"
+  else
+    bad "合规有 BLOCK —— 必须改完才能发"; grep 'BLOCK \[' /tmp/av-au-c.log | sed 's/^/    /'
+  fi
 fi
 
 # ---------------------------------------------------------------- ③ 配音
 sec "③ 配音"
-if [ -d "$PROJECT/audio" ] && [ -f "$PROJECT/clips.json" ]; then
-  if "$HERE/verify-audio.sh" "$PROJECT/audio" "$PROJECT/clips.json" >/tmp/av-au-a.log 2>&1; then
+if [ "$ORIGINAL" = 1 ]; then
+  skip "使用原素材内嵌音轨；无新增 TTS，不检查 audio/*.mp3"
+elif [ -d "$PROJECT/audio" ] && [ -f "$PROJECT/clips.json" ]; then
+  verify_cmd=("$HERE/verify-audio.sh" "$PROJECT/audio" "$PROJECT/clips.json")
+  [ "$FIXTURE" = 0 ] && [ "$ORIGINAL" = 0 ] && verify_cmd+=(--require-fingerprint)
+  if "${verify_cmd[@]}" >/tmp/av-au-a.log 2>&1; then
     ok "$(grep -m1 '配音总时长' /tmp/av-au-a.log | sed 's/^ *//')"
   else bad "配音有问题"; grep '✗' /tmp/av-au-a.log | sed 's/^/    /'; fi
-  # 占位配音只看时长和响度是查不出来的，会一路静默通过 —— 必须单独点名
-  [ -f "$PROJECT/audio/.placeholder" ] && \
-    warn "audio/ 里是**占位配音**（见 audio/.placeholder）—— 绝不能交付，换成真配音后删掉该标记"
-else skip "还没配音（audio/ 为空）"; fi
+  if [ -f "$PROJECT/audio/.placeholder" ]; then
+    if [ "$FIXTURE" = 1 ]; then
+      warn "合成 fixture 使用占位配音，不能作为真实内容交付"
+    else
+      bad "audio/ 里仍是占位配音 —— 真实工程禁止交付，必须用 gen-voice.mjs 成功重配"
+    fi
+  fi
+else
+  [ "$FIXTURE" = 1 ] && skip "fixture 还没配音（audio/ 为空）" || bad "缺 audio/ 或 clips.json，真实交付无法核对配音"
+fi
 
 # ---------------------------------------------------------------- ④⑤ 分镜 + 画面构成
 sec "④ 分镜覆盖 / ⑤ 画面构成"
@@ -181,27 +215,105 @@ else skip "还没有 shots.tsv"; fi
 # ---------------------------------------------------------------- ⑥ 字幕
 sec "⑥ 字幕"
 MAN="$PROJECT/subs/manifest.tsv"
-if [ -f "$MAN" ]; then
-  got=$(grep -c . "$MAN")
-  exp=$("$PY" - "$PROJECT" <<'PYEOF'
-import json, os, re, sys
-P = sys.argv[1]
-clips = json.load(open(os.path.join(P, 'clips.json'), encoding='utf-8'))
-n = 0
+if [ -f "$MAN" ] && [ -f "$PROJECT/subs/manifest.json" ]; then
+  if "$PY" - "$PROJECT" "$VISIBLE" "$GAP" >/tmp/av-au-sub.log 2>&1 <<'PYEOF'
+import hashlib, json, os, re, sys
+P, visible, gap = sys.argv[1], set(x for x in sys.argv[2].split(',') if x), float(sys.argv[3])
+clips_path = os.path.join(P, 'clips.json')
+raw_clips = open(clips_path, 'rb').read()
+clips = json.loads(raw_clips)
+meta = json.load(open(os.path.join(P, 'subs/manifest.json'), encoding='utf-8'))
+if not isinstance(meta, dict):
+    print('  ✗ manifest.json 不是 v2 对象；重跑 gen-subs.py')
+    raise SystemExit(1)
+events = meta.get('events', [])
+skipped = set(meta.get('skipped', [])) if isinstance(meta, dict) else set()
+by_clip = {}
+for event in events:
+    by_clip.setdefault(event.get('clip'), []).append(event)
+errors = []
+if not isinstance(meta, dict) or meta.get('version') != 2:
+    errors.append('manifest.json 不是 v2；重跑 gen-subs.py 绑定 clips、音频、GAP 和 TSV')
+if meta.get('clips_sha256') != hashlib.sha256(raw_clips).hexdigest():
+    errors.append('clips.json 已变化或换序；字幕 manifest 过期')
+if meta.get('gap') != gap:
+    errors.append(f"字幕 GAP {meta.get('gap')} 与审计 GAP {gap} 不一致")
+audio_meta = meta.get('audio', {}) if isinstance(meta, dict) else {}
 for c in clips:
-    t = c['text'].replace('——', '，').replace('—', '，')
-    parts = [p.strip() for p in re.split(r'[，。！？、；：]', t) if p.strip()]
-    merged = []
-    for p in parts:
-        if merged and len(merged[-1]) + len(p) <= 15: merged[-1] += p
-        else: merged.append(p)
-    n += len(merged) or 1
-print(n)
+    name = c['name']
+    path = os.path.join(P, 'audio', name + '.mp3')
+    try:
+        actual = hashlib.sha256(open(path, 'rb').read()).hexdigest()
+    except OSError:
+        errors.append(f'{name}: 找不到字幕时间轴对应的音频')
+        continue
+    if audio_meta.get(name) != actual:
+        errors.append(f'{name}: 音频已变化；字幕时间轴过期')
+clip_names = {c['name'] for c in clips}
+for name in sorted(visible - clip_names):
+    errors.append(f'{name}: --visible-text 指定的 clip 不存在')
+for name in sorted(skipped - clip_names):
+    errors.append(f'{name}: manifest.skipped 指定的 clip 不存在')
+normalize = lambda s: re.sub(r'[^\w]+', '', s, flags=re.UNICODE)
+for c in clips:
+    name = c['name']
+    rows = by_clip.get(name, [])
+    if not rows:
+        if name in visible and name in skipped:
+            continue
+        errors.append(f'{name}: 没有字幕记录，且不在有效 visible-text/skipped 名单中')
+        continue
+    if name in skipped:
+        errors.append(f'{name}: manifest.skipped 与现有字幕记录冲突')
+    expected = normalize(c['text'])
+    actual = normalize(''.join(str(row.get('text', '')) for row in rows))
+    if actual != expected:
+        errors.append(f'{name}: 字幕文本与当前 text 不一致；重跑 gen-subs.py')
+    for row in rows:
+        if not isinstance(row.get('start'), (int, float)) or not isinstance(row.get('end'), (int, float)) \
+                or row['start'] < 0 or row['end'] <= row['start']:
+            errors.append(f'{name}: 字幕时间窗无效')
+            break
+for name in sorted(set(by_clip) - clip_names):
+    errors.append(f'{name}: 字幕里出现 clips.json 不存在的分段')
+for name in sorted(skipped - visible):
+    errors.append(f'{name}: gen-subs 使用了 --skip，但审计未声明 --visible-text')
+# burn-subs.sh 实际只读 TSV；逐行核对它与我们验证过的 JSON 完全一致。
+tsv_path = os.path.join(P, 'subs/manifest.tsv')
+try:
+    lines = [line for line in open(tsv_path, encoding='utf-8').read().splitlines() if line.strip()]
+except OSError as exc:
+    lines = []
+    errors.append(f'无法读取 manifest.tsv：{exc}')
+if len(lines) != len(events):
+    errors.append(f'manifest.tsv 有 {len(lines)} 行，manifest.json 有 {len(events)} 行')
+for i, (line, event) in enumerate(zip(lines, events), 1):
+    fields = line.split('\t')
+    if len(fields) != 3:
+        errors.append(f'TSV 第 {i} 行不是 png/start/end 三列')
+        continue
+    png, start, end = fields
+    if png != event.get('png') or start != f"{event.get('start', -1):.3f}" or end != f"{event.get('end', -1):.3f}":
+        errors.append(f'TSV 第 {i} 行与 manifest.json 不一致')
+    png_path = png if os.path.isabs(png) else os.path.join(P, png)
+    if not os.path.isfile(png_path):
+        errors.append(f'TSV 第 {i} 行的字幕图片不存在：{png}')
+if errors:
+    print('\n'.join('  ✗ ' + e for e in errors))
+    raise SystemExit(1)
+print(f'  ✓ clips、音频、GAP、JSON 与 TSV 一致；{len(events)} 行字幕完整，{len(visible)} 个 visible-text 拍交人工复核')
 PYEOF
-)
-  if [ "$got" = "$exp" ]; then ok "字幕 ${got} 条 == 拆句数 ${exp}（没有漏行）"
-  else warn "字幕 ${got} 条 ≠ 默认拆句数 ${exp} —— 用了 --skip 或 --no-merge 就正常，否则查漏行"; fi
-else skip "还没生成字幕"; fi
+  then ok "字幕文本逐段完整；--visible-text 拍须人工确认完整文字全程可见"
+  else bad "字幕完整性检查失败"; sed -n '1,12p' /tmp/av-au-sub.log | sed 's/^/    /'; fi
+elif [ "$ORIGINAL" = 1 ]; then
+  skip "edit 原素材原声：字幕若已内嵌由原素材负责"
+elif [ "$FIXTURE" = 1 ] && [ -f "$MAN" ]; then
+  warn "旧 fixture 只有 manifest.tsv；重跑 gen-subs.py 生成 manifest.json 后才能逐段核对"
+elif [ "$FIXTURE" = 1 ]; then
+  skip "fixture 还没生成字幕"
+else
+  bad "缺 subs/manifest.tsv 或 manifest.json —— 重跑 gen-subs.py，不能只凭估算行数放行"
+fi
 
 # ---------------------------------------------------------------- ⑦ 成片
 sec "⑦ 成片"
@@ -238,14 +350,14 @@ if [ -n "$VIDEO" ] && [ -f "$VIDEO" ]; then
   echo "$name" | grep -qE 'v[0-9]+' && ok "文件名带版本号：$base" || warn "文件名里没有版本号（建议 -v3）"
   d="$(dirname "$VIDEO")"
   for f in cover.png caption.txt; do
-    [ -f "$d/$f" ] || warn "同目录没有 ${f}（交付包四件套：视频 + 封面 + 文案 + 故事板）"
+    [ -f "$d/$f" ] || warn "同目录没有 ${f}（这里只提示封面／文案；故事板和 zip 由交付流程另验）"
   done
 else skip "没给 --video"; fi
 
 # ---------------------------------------------------------------- 人工清单
 sec "只有人能判的（机器一条都查不了）"
 cat <<'EOF'
-  [ ] script.md 与 clips.json 已获批准，改稿后审批仍有效
+  [ ] 原创或新增旁白的 script.md 与 clips.json 已获批准；edit 原声例外确无新增 TTS
   [ ] 配音够不够有情绪 —— agent 听不到成品音
   [ ] 灵体/主视觉用的是不是「唤醒态」，不是休眠态
   [ ] 每段台词的画面「说什么显什么」，没有说 A 显 B 或原地循环
@@ -254,6 +366,8 @@ cat <<'EOF'
   [ ] 音色配题材（严肃用男主播，别用营销号女声）
   [ ] 封面标题简单直白、一个主旨最多两行，且与正文一致
   [ ] logo + AuraMate 灵伴贯穿全片，最后一帧仍在
+  [ ] 框定话术在前 15 秒内出现，或由全片常驻角标承担；只在片尾不算
+  [ ] --visible-text 的每一拍，当前完整 text 在整个口播区间都已清晰可见；否则不得 --skip
   [ ] 这条能不能火 —— 创意判断，只能人拍板
 EOF
 

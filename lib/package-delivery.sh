@@ -3,13 +3,18 @@
 #
 # 用法:
 #   package-delivery.sh --video final-v3.mp4 [--cover cover.png] [--caption caption.txt]
-#                       [--out "<选题名>-v3-交付包.zip"] [--tiles 4x3]
+#                       [--project .] [--target 40-60] [--out "<选题名>-v3-交付包.zip"] [--tiles 4x3]
+#                       [--fixture | --original-audio] [--visible-text c01,c02]
+#
+# 默认先跑 audit-video.sh；审批、占位音、音频或字幕指纹不合格就不打包。
+# --target 默认 1-36000 只排除异常时长；有明确平台目标时应显式传入。
 #
 # 为什么要 zip：很多聊天前端对视频附件显示有问题（图片一直正常），zip 能稳定下载。
 # 为什么要故事板：对方一定看得到图片，不一定播得了视频。
 set -euo pipefail
 FF=${FF:-ffmpeg}; FP=${FP:-ffprobe}
-VIDEO=""; COVER=""; CAPTION=""; OUT=""; TILES="4x3"
+HERE="$(cd "$(dirname "$0")" && pwd)"
+VIDEO=""; COVER=""; CAPTION=""; OUT=""; TILES="4x3"; PROJECT=""; TARGET="1-36000"; FIXTURE=0; ORIGINAL=0; VISIBLE=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --video)   VIDEO="$2"; shift 2;;
@@ -17,10 +22,25 @@ while [ $# -gt 0 ]; do
     --caption) CAPTION="$2"; shift 2;;
     --out)     OUT="$2"; shift 2;;
     --tiles)   TILES="$2"; shift 2;;
+    --project) PROJECT="$2"; shift 2;;
+    --target)  TARGET="$2"; shift 2;;
+    --fixture) FIXTURE=1; shift;;
+    --original-audio) ORIGINAL=1; shift;;
+    --visible-text) VISIBLE="$2"; shift 2;;
     *) echo "unknown arg: $1" >&2; exit 2;;
   esac
 done
 [ -f "${VIDEO:-}" ] || { echo "需要 --video <成片.mp4>" >&2; exit 2; }
+[ -n "$PROJECT" ] || PROJECT="$(cd "$(dirname "$VIDEO")" && pwd)"
+if [ ! -f "$PROJECT/clips.json" ] && [ -f "$PROJECT/../clips.json" ]; then
+  PROJECT="$(cd "$PROJECT/.." && pwd)"
+fi
+[ -d "$PROJECT" ] || { echo "工程目录不存在: $PROJECT" >&2; exit 2; }
+audit_flags=(--project "$PROJECT" --video "$VIDEO" --target "$TARGET")
+[ "$FIXTURE" = 1 ] && audit_flags+=(--fixture)
+[ "$ORIGINAL" = 1 ] && audit_flags+=(--original-audio)
+[ -n "$VISIBLE" ] && audit_flags+=(--visible-text "$VISIBLE")
+"$HERE/audit-video.sh" "${audit_flags[@]}"
 
 BASE="$(basename "$VIDEO")"; NAME="${BASE%.*}"
 case "$NAME" in

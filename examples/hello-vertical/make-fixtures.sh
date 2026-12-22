@@ -20,7 +20,7 @@ echo "[fixtures] 配音（正弦占位）"
 python3 -c '
 import json
 for c in json.load(open("clips.json")):
-    print(c["name"], max(1.2, round(len(c["text"])/5.0, 2)))
+    print(c["name"], max(1.2, round(len(c.get("say") or c.get("text", ""))/5.0, 2)))
 ' | while read -r name d; do
   # 每句换个频率，方便听出切换点
   f=$(( 220 + RANDOM % 120 ))

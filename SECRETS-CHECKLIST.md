@@ -2,16 +2,14 @@
 
 **这个 repo 里没有任何真实密钥，也永远不会有。**
 下面列出跑通全部管线需要哪些值、从哪来、缺了会卡在哪一步。
-人类把值作为 prompt 传给 agent，或写进 agent 自己的密钥管理器 / 环境变量。
-
-Agent 收到这些值之后：**绝不回显、绝不写进文件、绝不写进 commit、绝不写进日志。**
-只以环境变量形式注入到子进程。用完提醒人类轮换。
+请通过 agent 的密钥管理器或子进程环境变量提供凭据。**高敏生产账号、个人账号和主机凭据不要让
+人类在聊天里明文粘贴，也不要写进命令行 argv、文件、commit 或日志。** 低敏测试账号按项目的隔离规则管理。
 
 ---
 
-## 必须（不给就做不了片）
+## 真实制作按需（合成 fixture 不需要这些凭据）
 
-### 1. `MINIMAX_API_KEY` — 配音
+### 1. `MINIMAX_API_KEY` — 真实配音
 
 - **用途**：MiniMax T2A v2 生成口播配音。配音时长驱动整条时间轴，没有它整个管线停在第 4 步。
 - **注意区域**：国际区 key 配 `https://api.minimax.io/v1`；国内区 key 配 `https://api.minimaxi.com/v1`。
@@ -21,7 +19,8 @@ Agent 收到这些值之后：**绝不回显、绝不写进文件、绝不写进
 - **用法**：
 
   ```bash
-  MINIMAX_API_KEY='<值>' node lib/gen-voice.mjs --project . --clips clips.json --out audio/ --voice presenter_male
+  # 由密钥管理器把 MINIMAX_API_KEY 注入子进程环境，不在命令里写真实值
+  node lib/gen-voice.mjs --project . --clips clips.json --out audio/ --voice presenter_male --force
   ```
 
 ### 2. 克隆音 `voice_id` — 只有需要「本人声音」时

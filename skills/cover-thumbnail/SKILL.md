@@ -54,7 +54,7 @@ python3 skills/lingban-video-director/scripts/check-craft.py --project <工程�
 /usr/bin/python3 lib/make-cover.py \
   --bg assets/approved-cover-bg.png --out cover.png \
   --line1 "八字分析" --line2 "怎么核对" \
-  --tag "AuraMate 灵伴"
+  --tag "AuraMate 灵伴" --logo assets/auramate-logo-official.png
 ```
 
 如果使用默认的「生成图内直接画标题」路线，生成后只需加品牌与必要声明，不再用这段命令重复盖一遍标题。

@@ -18,7 +18,7 @@
 注意 macOS 上要用 **/usr/bin/python3**（系统 python 带 Pillow），
 homebrew 的 python3 通常没装 PIL。
 """
-import argparse, json, os, re, subprocess, sys
+import argparse, hashlib, json, os, re, subprocess, sys
 
 AP = argparse.ArgumentParser()
 AP.add_argument('--project', required=True)
@@ -39,9 +39,8 @@ AP.add_argument('--max-width', type=float, default=0.86,
 AP.add_argument('--min-chars-line', type=int, default=5,
                 help='比这个短的行算碎句，会尝试并进相邻行')
 AP.add_argument('--no-merge', action='store_true',
-                help='不合并短子句 —— 每个标点就是一次断行。钩子那句要用这个，'
-                     '否则「他三天没回」+「你点开他的朋友圈」会被合成一行，三拍节奏就没了')
-AP.add_argument('--skip', default='', help='逗号分隔的 clip 名，这些拍不叠字幕（画面自带大字时用）')
+                help='不合并短子句 —— 每个标点就是一次断行；按首句节奏与可读性选择，不是所有片子的默认值')
+AP.add_argument('--skip', default='', help='仅当这些 clip 的完整 text 全程可见才不叠字幕；audit 须传同一 --visible-text 名单')
 AP.add_argument('--stroke', type=int, default=7, help='黑描边宽度，竖版 60px 字用 7 刚好')
 AP.add_argument('--ffprobe', default='ffprobe')
 AP.add_argument('--emit-ass', action='store_true', help='额外产出 subs.ass（需要 ffmpeg 带 libass 才能烧）')
@@ -142,10 +141,15 @@ def render(text, fn):
     img.save(fn)
 
 
-clips = json.load(open(os.path.join(P, 'clips.json')))
+clips_path = os.path.join(P, 'clips.json')
+raw_clips = open(clips_path, 'rb').read()
+clips = json.loads(raw_clips)
+clips_sha256 = hashlib.sha256(raw_clips).hexdigest()
 man_path = os.path.join(OUT, 'manifest.tsv')
 man = open(man_path, 'w')
 events = []          # for --emit-ass
+records = []         # manifest.json：audit 逐 clip 核对完整文本，不靠估算行数
+audio_hashes = {}    # 绑定本次字幕时间轴实际使用的每段音频
 idx = 0
 acc = 0.0
 
@@ -154,6 +158,7 @@ for c in clips:
     apath = os.path.join(AUD, f'{name}.mp3')
     if not os.path.exists(apath):
         sys.exit(f'缺配音: {apath}')
+    audio_hashes[name] = hashlib.sha256(open(apath, 'rb').read()).hexdigest()
     D = dur(apath)
     if name in SKIP:
         acc += D + A.gap
@@ -170,11 +175,21 @@ for c in clips:
         render(l, fn)
         man.write(f'{fn}\t{s:.3f}\t{end:.3f}\n')
         events.append((s, end, l))
+        records.append({'clip': name, 'text': l, 'start': round(s, 3), 'end': round(end, 3), 'png': fn})
         s += seg
         idx += 1
     acc += D + A.gap
 
 man.close()
+with open(os.path.join(OUT, 'manifest.json'), 'w', encoding='utf-8') as f:
+    json.dump({
+        'version': 2,
+        'clips_sha256': clips_sha256,
+        'gap': A.gap,
+        'audio': audio_hashes,
+        'skipped': sorted(SKIP),
+        'events': records,
+    }, f, ensure_ascii=False, indent=2)
 print(f'rendered {idx} sub lines -> {man_path}  (末尾 {acc:.2f}s)')
 
 if A.emit_ass:

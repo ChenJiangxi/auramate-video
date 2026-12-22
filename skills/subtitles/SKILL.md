@@ -78,7 +78,7 @@ lib/burn-subs.sh out-nosub.mp4 out-v1.mp4 --manifest subs/manifest.tsv
 --no-merge：「他三天没回」「你点开他的朋友圈」「第十七次」  ← 三拍，一拍一个信息
 ```
 
-钩子的力量来自「人物 → 动作 → 数字」三下砸，合成一行就废了。
+这个例子需要保留三拍节奏时可用 `--no-merge`；其他首句按自然语义与可读性决定，不强制套三拍。
 
 ```bash
 /usr/bin/python3 lib/gen-subs.py --project . --no-merge     # 整片都不合并
@@ -89,14 +89,18 @@ lib/burn-subs.sh out-nosub.mp4 out-v1.mp4 --manifest subs/manifest.tsv
 
 ### 什么时候不叠字幕
 
-某几拍的画面**自带大字**（数据榜卡、hook 大字卡）时，叠字幕会变双层。
-把这些 clip 名传给 `--skip`：
+**自带大字不等于可以跳过字幕。** 先调整卡片排版，把标题留在字幕带以上，完整字幕照常渲染。
+只有当前 clip 的**完整 `text`** 已经在整个口播区间清晰可见时，才允许用 `--skip` 避免重复：
 
 ```bash
-/usr/bin/python3 lib/gen-subs.py --project . --skip c02,c03,c04
+/usr/bin/python3 lib/gen-subs.py --project . --skip c02,c03
+lib/audit-video.sh --project . --video <成片.mp4> --visible-text c02,c03
 ```
 
-注意 `--skip` 的拍**仍然占时间轴**（它只是不渲染 PNG），所以后面的字幕不会漂。
+`--visible-text` 不是机器免检口令：交付人工清单必须逐拍确认完整文字与获批 `text` 一致、
+出现时间覆盖整段口播。只有短标题或几句摘要时不符合条件，少一行都按漏句处理。
+即使全部拍都豁免，也要运行 `gen-subs.py` 生成 v2 manifest；空 TSV 可以只用于审计，不运行 `burn-subs.sh`。
+`--skip` 的拍仍占时间轴，后面的字幕不会漂。
 
 ---
 
@@ -118,8 +122,10 @@ Alignment：`2` = 底部居中（MarginV 从底算）；`8` = 顶部居中（Mar
 
 ## 四、硬规矩
 
-1. **字幕必须 1:1 跟音频每一句，不许漏行。** 漏行会被当场抓出来。
-   自检：字幕条数 == 所有非 skip 句子的拆分行数之和。
+1. **字幕必须 1:1 跟音频每一句，不许漏行。** `gen-subs.py` 同时写出 `manifest.tsv` 和 v2
+   `manifest.json`，绑定原始 `clips.json`、每段音频 SHA-256、GAP、逐行文本和时间窗。真实审计逐项比对，
+   并要求实际烧录的 TSV 与 JSON 逐行一致；换稿、换序、换音频、删 TSV 行或改标点都会失败。
+   `--visible-text` 只豁免“必须有字幕记录”，已有记录仍全部检查，豁免拍另需人工确认完整文字全程可见。
 2. **位置在下三分之一**，不要贴底。
 3. 结尾带链接/URL 的那一拍，字幕再抬高一些，别压住 URL。
 4. 说的文本可以和屏幕文本不同（`他` vs `TA`），但**意思必须一致**。
@@ -136,7 +142,7 @@ Alignment：`2` = 底部居中（MarginV 从底算）；`8` = 顶部居中（Mar
 | 字幕越到后面越不同步 | 时间轴用了估算而不是 `ffprobe` 实测时长 |
 | 字幕读起来一串没停顿 | 切句时把标点吃掉了 → 现在 lookbehind 切分，行内标点保留 |
 | 中英混排的行忽长忽短 | 按字数断行 → 现在按渲染像素宽度断行 |
-| 少了几句 | `--skip` 写多了，或 `clips.json` 里那句 text 为空 |
-| 画面出现双层字 | 该拍画面自带大字，应加进 `--skip` |
+| 少了几句 | `--skip` 写多了，或 `clips.json` 里那句 text 为空；没有完整可见文字就撤销 skip 并重渲 |
+| 画面出现双层字 | 先把卡片标题移出字幕带；只有完整 text 已全程可见时才用 `--skip` + `--visible-text` |
 | overlay 链报错 / 极慢 | 字幕行数太多（>200），考虑合并短句或改用 ASS |
 | 烧完没声音 | `burn-subs.sh` 里 `-map 0:a?` 被漏掉 |

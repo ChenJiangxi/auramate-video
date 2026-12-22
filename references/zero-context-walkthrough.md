@@ -42,7 +42,7 @@ $REPO/lib/build-vertical.sh --project . --out draft-nosub.mp4
 $REPO/lib/burn-subs.sh draft-nosub.mp4 draft-v1.mp4 --manifest subs/manifest.tsv
 
 # ⑨ 审计
-$REPO/lib/audit-video.sh --project . --video draft-v1.mp4 --target 40-60
+$REPO/lib/audit-video.sh --fixture --project . --video draft-v1.mp4 --target 40-60
 ```
 
 到这里你会拿到一条 1080×1920 的**粗剪**，节奏跟成片接近（占位音时长按实测语速算）。
@@ -55,7 +55,8 @@ shasum -a 256 script.md clips.json
 # 真配音（需要 key；gen-voice 自动强制 production gate）
 node $REPO/lib/gen-voice.mjs --project . --sample --out audio/samples/   # 获批后让人挑音色
 node $REPO/lib/gen-voice.mjs --project . --clips clips.json --out audio/ --voice <选定> --speed 1.28 --force
-rm audio/.placeholder                     # ← 别忘了
+# 全部成功后 gen-voice 自动删除 .placeholder 并写入逐文件音频指纹
+lib/verify-audio.sh audio clips.json --require-fingerprint
 
 # 真素材
 $REPO/lib/fetch-clip.sh search "关键词" -n 8
@@ -76,7 +77,7 @@ $REPO/lib/fit-vertical.sh footage/ext/x.mp4 work/v01.mp4 --dur 4.2 --ss 12
 | 2 | `init-project.sh` 打印字面量 `<repo>` | 脚本知道自己在哪却没用上 | 改成打印真实绝对路径，并把后续每一步的完整命令列全 |
 | 3 | `shots.tsv` 模板只有 3 行，写了 5 句就 build 失败 | 模板固定行数，不跟 `clips.json` 走 | `make-placeholders.sh --footage` 会**补齐缺的拍** |
 | 4 | README「30 秒上手」第 2 步写 `tests/validate.sh` 却注释成「检查依赖」 | 名实不符，而且它要跑好几分钟渲染 | 改成 `tests/check-deps.sh`；validate 移到「想验证 repo 没坏」那句 |
-| 5 | 占位配音会**静默通过 audit** | `verify-audio` 只看时长和响度，正弦音全过 | `make-placeholders` 留 `audio/.placeholder` 标记，`audit-video.sh` 单独点名警告 |
+| 5 | 占位配音会**静默通过 audit** | `verify-audio` 只看时长和响度，正弦音全过 | 真实 audit 将 `.placeholder` 判硬失败；合成样例必须显式 `--fixture`，成功重配才自动删标记并写音频指纹 |
 
 ---
 
@@ -95,7 +96,9 @@ $REPO/lib/fit-vertical.sh footage/ext/x.mp4 work/v01.mp4 --dur 4.2 --ss 12
 
 ## 还没验证过的部分（诚实说明）
 
-只剩一条：**克隆音（`voice_id` 私有）没测过**，只实测了三个系统音色的语速。
+克隆音（`voice_id` 私有）没测过，只实测了三个系统音色的语速。
+2026-12-22 新接入的完整稿审批、音频与字幕指纹、fixture／原声审计分支与 logo 合成也尚未跑这个版本的
+全量验证或真实 TTS；上面的历史走查只证明当时记录的工具链，不证明这些新改动已验收。
 
 `render-card.js` 单张卡（webm / `--png`）已进 `validate.sh` 常驻断言。
 

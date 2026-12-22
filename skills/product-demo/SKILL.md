@@ -5,8 +5,11 @@ description: 产品录屏演示段——素材盘点→缺口→现录计划、P
 
 # product-demo — 产品录屏演示段
 
+**前置条件**：原创视频必须先按 `skills/lingban-video-director/` 完成完整 `script.md`、`clips.json` 和用户审批，
+再盘点缺口、录制或制作素材。已有素材只剪原声且无新增 TTS 时可走 director 的 `edit` 例外；新增旁白仍须审批。
+
 产品片里，**真实界面 + 真实操作 + 真实输出**应占 ≥ 50% 时长。
-纯字卡开场压到 ≤ 4s，品牌收尾 ≤ 3s。素材不够长就放慢，别加卡片凑。
+纯字卡开场压到 ≤ 4s；如设品牌收尾，压到 ≤ 3s。素材不够长就放慢，别加卡片凑。
 
 ---
 
@@ -349,7 +352,8 @@ node lib/rec-frames.js --url <URL> --out footage/rec/x.mp4 \
   产品没有"生长"可拍时，这是唯一能自己造出来的节拍。
 
 **灵伴这个例子的最终答案**（找了四条录屏才找对）：**别在 `/app` 里找节奏，去落地页。**
-`auramate.net/` 是约 4700px 的长页（可滚）+ 一个「唤醒我的灵体」按钮（点击事件），
+当时旧域名落地页约 4700px（可滚）+ 一个「唤醒我的灵体」按钮（点击事件）；新片使用 `auramate.com.cn`，
+但要重新量当前页面长度与交互，不能沿用旧坐标。
 点进去滚到顶还能接上「点两下唤醒灵体」——灰白小球变成绚丽粒子球，视觉落差最大的一拍。
 量出来：/app 里怎么排都只有 10–17% 动占比，落地页这条 41–58%。
 **同一个产品，换个页面，节奏从不及格到及格。**
@@ -540,10 +544,11 @@ CSS 字号一个像素没变，变的是它相对画幅的比例。代价是一�
 
 
 裸录屏像截图，不像产品。套一层 Mac 浏览器壳，立刻变成「这是一个真实存在的网站」。
+**以下壳含 URL，仅用于平台明确允许网址的场景；抖音默认不要套壳，直接裁掉地址栏。**
 
 ```bash
 # 1) 生成壳（每段的 URL 要跟着当前页面变，这正是加壳的价值）
-/usr/bin/python3 lib/browser-chrome.py --url auramate.net --path " / play / fate-match" \
+/usr/bin/python3 lib/browser-chrome.py --url auramate.com.cn --path " / play / fate-match" \
     --out assets/chrome-fate.png --w 1920 --h 120
 
 # 2) 套上去
@@ -575,12 +580,15 @@ content[目标宽 × (目标高 - 壳高)]   裁切后 scale 上去
 ## 五、旧素材里的旧域名/旧品牌 → 打补丁
 
 ```bash
-/usr/bin/python3 lib/make-brand-assets.py --url auramate.net \
-    --brand "✦ auramate 灵伴" --pill-rgb 14,11,19 --out assets/
+/usr/bin/python3 lib/make-brand-assets.py --url auramate.com.cn \
+    --brand "✦ AuraMate 灵伴" --logo assets/auramate-logo-official.png \
+    --pill-rgb 14,11,19 --out assets/
 ```
 
 **底色必须从原视频里取真实 RGB**（抽一帧取药丸中心像素），差一点就有色块痕迹。
-合成时 `overlay=<x>:<y>`，坐标每个素材单独量（用上面的 `--grid`）。
+`url-patch.png` 只用于平台明确允许显示网址的素材；抖音默认裁掉地址栏，不能把旧域名改成新域名就当合规。
+`brand-bug.png` 默认只含官方 logo 与 AuraMate 灵伴，不含网址。合成时 `overlay=<x>:<y>`，
+坐标每个素材单独量并避开平台 UI（用上面的 `--grid`）。
 
 ---
 
@@ -588,7 +596,8 @@ content[目标宽 × (目标高 - 壳高)]   裁切后 scale 上去
 
 - 产品功能要**全面讲一遍**且画面要好看，别翻来覆去就那两个界面。
 - 功能页要**完整下拉录屏**展示全部内容，且**单独成块**，不跟其他素材混剪。
-- 外部素材段顶部加品牌角标；产品段本身不用（界面里已经有品牌）。
+- 产品、外部素材和动画段都必须在安全区内全程露出 **官方 logo + AuraMate 灵伴**；
+  界面里已有品牌不能替代片内角标，因为它可能滚出画面。片尾淡出后的最后一帧也要保留。
 - 界面里出现不想要的内容时，三种处理：
   1. 只用干净的时间窗（抽帧找出来）；
   2. 换个操作重录；

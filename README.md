@@ -41,8 +41,9 @@
 
 ### 这条 demo 是怎么来的
 
-画面是**真站点的桌面录屏**（`auramate.net` 登录后的命盘页，1440×810 · dsf 2 →
-每帧 2880×1620，正好 16:9，缩到 1920×1080 是降采样不是拉伸）。
+画面是**真站点的桌面录屏**：1440×810 · dsf 2 → 每帧 2880×1620，正好 16:9，
+缩到 1920×1080 是降采样不是拉伸。历史 demo 录于旧域名 `auramate.net`，仅演示管线；
+新片使用 `auramate.com.cn`，旧录屏里的旧域名须裁掉或修补。
 配音是真的 MiniMax，字幕按配音时长算，七拍拼起来 30.6 秒。
 
 **光标是画上去的** —— 截图和 `recordVideo` 都不含系统光标。视频里那根箭头移到
@@ -151,7 +152,7 @@ CSS 字号一个像素没变。**裁切是取景手段，不是放大手段。**
 
 | 变量 | 干什么用 | 不给会怎样 |
 |---|---|---|
-| `MINIMAX_API_KEY` | 真配音 | 退回占位配音，全流程照跑 |
+| `MINIMAX_API_KEY` | 真配音 | 真配音命令退出；占位粗剪须另跑 `lib/make-placeholders.sh`，真实交付仍须成功重配并通过音频指纹审计 |
 | `MINIMAX_API_BASE` | 国内区要改成 `api.minimaxi.com` | 用错区域报 `2049` |
 | 克隆音 `voice_id` | 用「本人声音」旁白 | 用系统音色，不影响 |
 | 产品站 URL + 测试账号密码 | 录自家界面 | 录不了产品画面，可以只用外部素材和卡 |
@@ -188,7 +189,7 @@ CSS 字号一个像素没变。**裁切是取景手段，不是放大手段。**
 | 剪辑合成 / 竖版化 / 交付 | `ffmpeg` + `ffprobe`（带 libx264） | 全线不可用，这是底线 |
 | 字幕 / 封面 / 图片补丁 | `python3` + `Pillow` | 出不了字幕和封面 |
 | **占位配音**（跑通管线用） | `ffmpeg` | — |
-| 真配音 | `node` + `MINIMAX_API_KEY` + 能出网到 `api.minimax.io` | 退回占位配音，管线照跑 |
+| 真配音 | `node` + `MINIMAX_API_KEY` + 能出网到 `api.minimax.io` | 真配音命令退出；占位粗剪须另跑 `lib/make-placeholders.sh`，真实交付仍须成功重配并通过音频指纹审计 |
 | 产品录屏 | `node` + `playwright` + chromium + **目标站登录凭据** | 用不了自家界面画面 |
 | HTML 卡渲染 | 同上（不需要凭据） | 出不了大字卡 / 数据榜 |
 | 扒外部真实切片 | `yt-dlp` + 能出网到素材站 | 只能用手上已有的素材 |
@@ -240,9 +241,9 @@ CSS 字号一个像素没变。**裁切是取景手段，不是放大手段。**
 | **想选题 / 写口播稿** | `skills/lingban-video-director/`（类型、完整稿、审批与检查）→ `skills/topic-and-script/`（角度库 + 表达技巧 + 语速 + 人味儿） |
 | **选择画面风格** | `docs/visual-style-playbook.md`（现行精选 40 种、题材路由、制作规则与渲染坑） |
 | **确认这题材能不能做** | `skills/compliance-redlines/`（先过这关，再谈别的） |
-| **扒外部真实素材** | `skills/real-clip-mashup/` → `lib/fetch-clip.sh` → `lib/fit-vertical.sh` |
-| **录自家产品界面** | `skills/product-demo/` → `lib/rec-frames.js`（高像素 + 光标 + 动作表 + 强调；16:9 加 `--desktop`）→ `lib/check-rhythm.py`（**录完先量节奏**）→ `lib/motion.sh`（推拉）→ `lib/wrap-chrome.sh` |
-| **做大字卡 / 数据榜** | `skills/html-motion-cards/` → `lib/storyboard.js` |
+| **扒外部真实素材** | `skills/lingban-video-director/`（原创片先获批）→ `skills/real-clip-mashup/` → `lib/fetch-clip.sh` → `lib/fit-vertical.sh` |
+| **录自家产品界面** | `skills/lingban-video-director/`（原创片先获批）→ `skills/product-demo/` → `lib/rec-frames.js`（高像素 + 光标 + 动作表 + 强调；16:9 加 `--desktop`）→ `lib/check-rhythm.py`（**录完先量节奏**）→ `lib/motion.sh`（推拉）→ `lib/wrap-chrome.sh`（仅平台明确允许 URL 时） |
+| **做大字卡 / 数据榜** | `skills/lingban-video-director/`（原创片先获批）→ `skills/html-motion-cards/` → `lib/storyboard.js` |
 | **配音** | `skills/tts-voiceover/` → `lib/gen-voice.mjs` |
 | **加字幕** | `skills/subtitles/` → `lib/gen-subs.py` + `lib/burn-subs.sh` |
 | **加大字标注**（抖音那种红字） | `references/douyin-case-formsight.md` → `lib/gen-callouts.py` → `burn-subs.sh --manifest 字幕 --manifest 标注` |
@@ -321,7 +322,10 @@ CSS 字号一个像素没变。**裁切是取景手段，不是放大手段。**
 
 ## 还没验证的部分（诚实留档）
 
-**只剩一条：克隆音（`voice_id` 私有）没测过**，只实测了三个系统音色的语速。
+**当前未验证的有两类：**
+1. 克隆音（`voice_id` 私有）没测过，只实测过三个系统音色的语速。
+2. 2026-12-22 新接入的完整稿审批、音频与字幕指纹、fixture／原声审计分支与 logo 合成，已完成静态集成审查，
+   但尚未跑这个版本的全量验证或真实 TTS；不能把下面的历史验证记录当作这些新改动的验收。
 拿到能用的 `voice_id` 之后，量完把值回填进 `skills/topic-and-script/` 的语速表。
 
 已经在真实条件下验过的：

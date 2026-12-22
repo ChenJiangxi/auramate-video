@@ -2,9 +2,10 @@
 """browser-chrome.py — 渲染一条假 Mac 浏览器壳（红黄绿灯 + 锁 + URL 药丸）。
 
 裸录屏读起来像截图，不像产品。套一层壳立刻变成「这是一个真实存在的网站」。
+**这个壳包含 URL，只能在平台明确允许网址时使用；抖音默认裁掉地址栏，不要套这层壳。**
 
 用法:
-  /usr/bin/python3 lib/browser-chrome.py --url "auramate.net" --path "/play/fate-match" \\
+  /usr/bin/python3 lib/browser-chrome.py --url "auramate.com.cn" --path "/play/fate-match" \\
       --out assets/chrome-fate-match.png [--w 1920] [--h 120] [--theme dark]
 
 每个片段的 URL 要跟着当前页面变 —— 这正是加壳的价值所在。
@@ -16,7 +17,7 @@ import argparse, sys
 
 AP = argparse.ArgumentParser()
 AP.add_argument('--out', required=True)
-AP.add_argument('--url', required=True, help='域名，例如 auramate.net')
+AP.add_argument('--url', required=True, help='域名，例如 auramate.com.cn')
 AP.add_argument('--path', default='', help='路径，例如 /play/fate-match（灰色显示）')
 AP.add_argument('--w', type=int, default=1920)
 AP.add_argument('--h', type=int, default=120)

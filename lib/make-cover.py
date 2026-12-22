@@ -5,7 +5,8 @@ macOS 上用 /usr/bin/python3 跑（系统 python 自带 Pillow）。
 
 用法:
   /usr/bin/python3 lib/make-cover.py --bg assets/approved-bg.png --out cover.png \
-      --line1 "八字分析" --line2 "怎么核对" --tag "AuraMate 灵伴"
+      --line1 "八字分析" --line2 "怎么核对" --tag "AuraMate 灵伴" \
+      --logo assets/auramate-logo-official.png
 
 设计要点:
   · 标题来自获批 cover_title，一个主旨最多两行，不默认加长副标
@@ -24,6 +25,7 @@ AP.add_argument('--line1', required=True)
 AP.add_argument('--line2', default='', help='强调行，用高亮色')
 AP.add_argument('--sub', default='')
 AP.add_argument('--tag', default='')
+AP.add_argument('--logo', default=None, help='官方 logo 图片；提供后叠到封面右上角')
 AP.add_argument('--font', default=None, help='字体文件。不给就自动找本机中文字体')
 AP.add_argument('--font-index', type=int, default=0)
 AP.add_argument('--size-big', type=int, default=154)
@@ -99,6 +101,12 @@ if A.sub:
     center(ry + int(A.size_sub * 1.32), A.sub, FS, CREAM, sw=5)
 if A.tag:
     center(H - int(H * 0.067), A.tag, FT, ACCENT, sw=4)
+if A.logo:
+    logo = Image.open(A.logo).convert('RGBA')
+    side = int(W * 0.11)
+    logo.thumbnail((side, side), Image.LANCZOS)
+    margin = int(W * 0.045)
+    base.alpha_composite(logo, (W - margin - logo.width, margin))
 
 base.convert('RGB').save(A.out, quality=95)
 print('saved', A.out, f'{W}×{H}')
