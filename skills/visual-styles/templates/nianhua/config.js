@@ -1,6 +1,7 @@
 // Copy this file into a production project and replace the illustrative text.
 window.STYLE_CONFIG = {
   duration: 12,
+  captionY: 1400,
   seed: 20261220,
   brand: {
     text: "AuraMate 灵伴",

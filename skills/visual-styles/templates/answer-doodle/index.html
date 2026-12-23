@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=1080, initial-scale=1">
+  <title>Answer doodle procedural visual template</title>
+  <style>
+    html, body { margin: 0; width: 1080px; height: 1920px; overflow: hidden; background: #dce5e5; }
+    canvas { display: block; width: 1080px; height: 1920px; }
+  </style>
+</head>
+<body>
+<canvas id="stage" width="1080" height="1920" aria-label="Procedural answer sheet frame"></canvas>
+<script src="./config.js"></script>
+<script>
+(() => {
+  "use strict";
+  const cfg = window.STYLE_CONFIG;
+  if (!cfg) throw new Error("STYLE_CONFIG is required");
+  const C = cfg.colors, T = cfg.text, W = 1080, H = 1920, TAU = Math.PI * 2;
+  const SANS = '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif';
+  const HAND = '"Kaiti SC", "STKaiti", "KaiTi", cursive';
+  const MONO = '"SFMono-Regular", Menlo, monospace';
+  const canvas = document.getElementById("stage"), ctx = canvas.getContext("2d");
+  const paper = document.createElement("canvas"); paper.width = W; paper.height = H;
+  let logoImage = null;
+  const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+  const mix = (a, b, q) => a + (b - a) * q;
+  const lin = (t, a, d) => clamp((t - a) / Math.max(.0001, d));
+  const smooth = q => { q = clamp(q); return q * q * (3 - 2 * q); };
+  const out = q => 1 - Math.pow(1 - clamp(q), 3);
+  function rng(seed) { let s = seed | 0; return () => { s = s + 0x6D2B79F5 | 0; let n = Math.imul(s ^ s >>> 15, 1 | s); n = n + Math.imul(n ^ n >>> 7, 61 | n) ^ n; return ((n ^ n >>> 14) >>> 0) / 4294967296; }; }
+  function hash(i, j = 0) { let h = Math.imul(i | 0, 374761393) + Math.imul(j | 0, 668265263) | 0; h = Math.imul(h ^ h >>> 13, 1274126177); return ((h ^ h >>> 16) >>> 0) / 4294967296; }
+  function reset(g = ctx) { g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = "source-over"; g.filter = "none"; g.textAlign = "left"; g.textBaseline = "alphabetic"; g.lineCap = "butt"; g.lineJoin = "miter"; g.setLineDash([]); g.shadowColor = "transparent"; g.shadowBlur = 0; g.shadowOffsetX = 0; g.shadowOffsetY = 0; g.letterSpacing = "0px"; }
+  function font(g, size, weight = 500, family = SANS) { g.font = `${weight} ${size}px ${family}`; }
+  function fit(g, value, max, size, min = 22, weight = 700, family = SANS) { let s = size; font(g, s, weight, family); while (s > min && g.measureText(value).width > max) { s -= 1; font(g, s, weight, family); } return s; }
+  function round(g, x, y, w, h, r) { g.beginPath(); g.roundRect(x, y, w, h, r); }
+  function wrap(value, x, y, max, size, lineHeight, color = C.ink, weight = 700) {
+    fit(ctx, value, max * 1.8, size, 26, weight); const words = value.split(" "); let line = "", yy = y;
+    for (const word of words) { const trial = line ? line + " " + word : word; if (ctx.measureText(trial).width > max && line) { ctx.fillStyle = color; ctx.fillText(line, x, yy); yy += lineHeight; line = word; } else line = trial; }
+    if (line) { ctx.fillStyle = color; ctx.fillText(line, x, yy); } return yy + lineHeight;
+  }
+  function buildPaper() { const g = paper.getContext("2d"), R = rng(cfg.seed); reset(g); g.fillStyle = C.paper; g.fillRect(0, 0, W, H); for (let i = 0; i < 10000; i++) { const v = R() < .5 ? 80 : 190; g.fillStyle = `rgba(${v},${v},${v},${.01 + R() * .025})`; g.fillRect(R() * W, R() * H, .5 + R() * 1.5, .5 + R() * 1.5); } }
+  const scenes = [];
+  { let cursor = 0; for (const s of cfg.scenes) { const start = Number.isFinite(s.start) ? s.start : cursor, end = Number.isFinite(s.end) ? s.end : start + s.duration; scenes.push({ ...s, start, end, duration: end - start }); cursor = end; } }
+  function sceneAt(t) { let i = scenes.findIndex((s, k) => t >= s.start && (t < s.end || k === scenes.length - 1)); if (i < 0) i = t < scenes[0].start ? 0 : scenes.length - 1; const scene = scenes[i]; return { scene, index: i, local: clamp(t - scene.start, 0, scene.duration) }; }
+  function drawSheet(scene, index) {
+    ctx.save(); ctx.shadowColor = "rgba(30,60,65,.22)"; ctx.shadowBlur = 34; ctx.shadowOffsetY = 18; round(ctx, 66, 156, 948, 1490, 14); ctx.fillStyle = C.paper; ctx.fill(); ctx.restore();
+    ctx.save(); round(ctx, 66, 156, 948, 1490, 14); ctx.clip(); ctx.drawImage(paper, 0, 0); ctx.restore();
+    ctx.strokeStyle = C.teal; ctx.lineWidth = 3; round(ctx, 84, 174, 912, 218, 10); ctx.stroke();
+    font(ctx, 27, 800); ctx.fillStyle = C.teal; ctx.fillText(T.sheet, 114, 223);
+    font(ctx, 21, 600, MONO); ctx.fillStyle = C.muted; ctx.textAlign = "right"; ctx.fillText(`CARD 0${index + 1} / ${String(scenes.length).padStart(2, "0")}`, 964, 222); ctx.textAlign = "left";
+    font(ctx, 24, 700); ctx.fillStyle = C.ink; ctx.fillText(T.candidate, 114, 274);
+    font(ctx, 20, 500); ctx.fillStyle = C.muted; ctx.fillText(T.instruction, 114, 326);
+    ctx.fillStyle = C.teal; ctx.fillRect(114, 352, 848, 2);
+    for (let y = 440; y < 1580; y += 53) { ctx.fillStyle = C.ink; ctx.globalAlpha = .7; ctx.fillRect(70, y, 22, 10); } ctx.globalAlpha = 1;
+    round(ctx, 112, 422, 250, 48, 7); ctx.fillStyle = C.teal; ctx.fill(); fit(ctx, scene.section, 220, 23, 17, 800); ctx.fillStyle = C.paper; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(scene.section, 237, 447); ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+    wrap(scene.title, 112, 542, 850, 54, 65);
+  }
+  function oval(x, y, fill, red = false) {
+    ctx.save(); ctx.strokeStyle = red ? C.red : C.teal; ctx.lineWidth = 3; ctx.fillStyle = C.paper; ctx.beginPath(); ctx.ellipse(x, y, 44, 28, -.05, 0, TAU); ctx.fill(); ctx.stroke();
+    if (fill > 0) { ctx.save(); ctx.beginPath(); ctx.ellipse(x, y, 39, 23, -.05, 0, TAU); ctx.clip(); ctx.beginPath(); ctx.rect(x - 44, y - 30, 88 * fill, 60); ctx.clip(); ctx.fillStyle = red ? "rgba(206,61,61,.22)" : "rgba(62,70,75,.82)"; ctx.fillRect(x - 44, y - 30, 88, 60); ctx.strokeStyle = red ? C.red : C.pencil; ctx.lineWidth = 2; for (let i = -50; i < 60; i += 6) { const wobble = (hash(i, 31) - .5) * 5; ctx.beginPath(); ctx.moveTo(x + i, y + 28); ctx.lineTo(x + i + 36 + wobble, y - 28); ctx.stroke(); } ctx.restore(); }
+    ctx.restore();
+  }
+  function pathPrefix(points, q, color = C.red, width = 6) {
+    if (q <= 0) return null; const lengths = []; let total = 0;
+    for (let i = 1; i < points.length; i++) { const d = Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]); lengths.push(d); total += d; }
+    let left = total * clamp(q), tip = points[0]; ctx.save(); ctx.strokeStyle = color; ctx.lineWidth = width; ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.beginPath(); ctx.moveTo(...points[0]);
+    for (let i = 1; i < points.length && left > 0; i++) { const f = Math.min(1, left / lengths[i - 1]); const p = [mix(points[i - 1][0], points[i][0], f), mix(points[i - 1][1], points[i][1], f)]; ctx.lineTo(...p); tip = p; left -= lengths[i - 1]; } ctx.stroke(); ctx.restore(); return tip;
+  }
+  function circleProgress(x, y, rx, ry, q) { const pts = []; const n = Math.max(2, Math.floor(70 * clamp(q))); for (let i = 0; i <= n; i++) { const a = -2.2 + i / 70 * TAU * 1.12, r = 1 + .035 * Math.sin(i * .8); pts.push([x + Math.cos(a) * rx * r, y + Math.sin(a) * ry * r]); } return pathPrefix(pts, 1, C.red, 6); }
+  function optionY(i) { return 805 + i * 158; }
+  function drawQuestion(scene, local) {
+    wrap(scene.prompt, 116, 682, 830, 35, 47, C.muted, 500);
+    let pencil = null;
+    scene.options.forEach((label, i) => {
+      const y = optionY(i), selected = i === scene.selected, correct = i === scene.correct;
+      const fq = selected ? out(lin(local, scene.fillAt, .65)) : 0;
+      oval(178, y, fq);
+      fit(ctx, `${String.fromCharCode(65 + i)}.  ${label}`, 690, 37, 25, selected ? 800 : 600); ctx.fillStyle = selected ? C.ink : C.muted; ctx.fillText(`${String.fromCharCode(65 + i)}.  ${label}`, 254, y + 13);
+      if (selected && fq > 0 && fq < 1) pencil = { x: 142 + 78 * fq, y: y + 2, angle: -.7 };
+      const review = lin(local, scene.reviewAt, .45);
+      if (review > 0 && correct) {
+        if (scene.kind === "review" && scene.selected !== scene.correct) { oval(178, y, out(lin(local, scene.reviewAt + .25, .45)), true); circleProgress(510, y, 390, 57, lin(local, scene.reviewAt + .35, .55)); }
+        else pathPrefix([[135, y + 2], [160, y + 25], [213, y - 35]], out(lin(local, scene.reviewAt, .35)), C.red, 9);
+      }
+      if (scene.kind === "review" && selected && scene.selected !== scene.correct && review > 0) pathPrefix([[126, y - 43], [226, y + 41]], out(review), C.red, 8);
+    });
+    if (local >= scene.reviewAt) {
+      const q = out(lin(local, scene.reviewAt + .55, .65)); fit(ctx, scene.note, 490, 54, 31, 400, HAND);
+      ctx.save(); ctx.beginPath(); ctx.rect(250, 1450, 520 * q, 100); ctx.clip(); ctx.fillStyle = C.red; ctx.fillText(scene.note, 278, 1512); ctx.restore();
+      if (q < 1) pencil = { x: 278 + ctx.measureText(scene.note).width * q, y: 1500, angle: -.65, red: true };
+    }
+    return pencil;
+  }
+  function drawSummary(scene, local) {
+    fit(ctx, T.summary, 800, 34, 24, 500); ctx.fillStyle = C.muted; ctx.fillText(T.summary, 116, 680);
+    scene.summaryRows.forEach((row, i) => {
+      const y = 790 + i * 190, q = out(lin(local, .3 + i * .35, .55));
+      ctx.save(); ctx.globalAlpha = q; ctx.translate(0, (1 - q) * 30); round(ctx, 118, y - 65, 828, 145, 12); ctx.fillStyle = i === 1 ? C.paleTeal : "#fff"; ctx.fill(); ctx.strokeStyle = "rgba(36,123,136,.28)"; ctx.lineWidth = 2; ctx.stroke();
+      font(ctx, 32, 800); ctx.fillStyle = C.ink; ctx.fillText(row.label, 154, y); oval(790, y - 8, out(lin(local, .7 + i * .35, .4)), i === 1);
+      font(ctx, 30, 800, MONO); ctx.fillStyle = i === 1 ? C.red : C.teal; ctx.textAlign = "center"; ctx.fillText(row.answer, 790, y + 3); ctx.textAlign = "left";
+      font(ctx, 25, 500); ctx.fillStyle = C.muted; ctx.fillText(row.note, 154, y + 48); ctx.restore();
+    });
+    const sq = out(lin(local, 2.0, .45)); ctx.save(); ctx.globalAlpha = sq; ctx.translate(655, 1290); ctx.rotate(-.09); ctx.scale(.62 + .08 * sq, .62 + .08 * sq); ctx.strokeStyle = C.red; ctx.lineWidth = 7; round(ctx, -170, -55, 340, 110, 14); ctx.stroke(); fit(ctx, T.reviewed, 300, 54, 34, 900, MONO); ctx.fillStyle = C.red; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(T.reviewed, 0, 2); ctx.restore();
+    return null;
+  }
+  function drawDoodle(d, local, seed) {
+    const q = out(lin(local, d.at, .55)); if (q <= 0) return;
+    ctx.save(); ctx.translate(d.x, d.y); ctx.scale(d.scale, d.scale); ctx.rotate((hash(seed, 8) - .5) * .18); ctx.strokeStyle = C.red; ctx.fillStyle = "rgba(239,200,74,.25)"; ctx.lineWidth = 5; ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.globalAlpha = q;
+    const trace = (points, close = false) => { const pts = close ? [...points, points[0]] : points; pathPrefix(pts.map(p => [d.x + p[0] * d.scale, d.y + p[1] * d.scale]), q, C.red, 5 * d.scale); };
+    ctx.restore();
+    if (d.type === "star") { const p = []; for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 22 : 52; p.push([Math.cos(a) * r, Math.sin(a) * r]); } trace(p, true); trace([[-75, -35], [-60, -28]]); trace([[60, 35], [78, 42]]); }
+    else if (d.type === "bulb") { const p = []; for (let i = 0; i <= 30; i++) { const a = Math.PI * .15 + i / 30 * Math.PI * 1.7; p.push([Math.cos(a) * 42, Math.sin(a) * 42 - 12]); } trace(p); trace([[-22, 28], [-18, 58], [18, 58], [22, 28]]); trace([[-15, 72], [15, 72]]); trace([[0, -82], [0, -64]]); trace([[-65, -57], [-52, -47]]); trace([[65, -57], [52, -47]]); }
+    else { trace([[0, -65], [30, -25], [28, 35], [0, 58], [-28, 35], [-30, -25]], true); trace([[-28, 8], [-55, 40], [-25, 35]]); trace([[28, 8], [55, 40], [25, 35]]); trace([[-10, 60], [0, 88], [10, 60]]); const p = []; for (let i = 0; i <= 20; i++) { const a = i / 20 * TAU; p.push([Math.cos(a) * 12, Math.sin(a) * 12 - 20]); } trace(p, true); }
+  }
+  function drawPencil(p) {
+    if (!p) return; ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.angle);
+    ctx.save(); ctx.translate(8, 10); ctx.filter = "blur(4px)"; ctx.fillStyle = "rgba(0,0,0,.25)"; ctx.fillRect(0, -9, 340, 18); ctx.restore();
+    ctx.fillStyle = "#d7b895"; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(42, -13); ctx.lineTo(42, 13); ctx.closePath(); ctx.fill(); ctx.fillStyle = p.red ? C.red : C.pencil; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(15, -4); ctx.lineTo(15, 4); ctx.closePath(); ctx.fill();
+    const grad = ctx.createLinearGradient(0, -13, 0, 13); grad.addColorStop(0, p.red ? "#f08376" : "#fff09a"); grad.addColorStop(.5, p.red ? C.red : C.yellow); grad.addColorStop(1, p.red ? "#8d2525" : "#a77b17"); ctx.fillStyle = grad; ctx.fillRect(40, -13, 300, 26); ctx.fillStyle = "rgba(255,255,255,.35)"; ctx.fillRect(50, -8, 240, 3); ctx.fillStyle = "#aab0b2"; ctx.fillRect(310, -13, 30, 26); ctx.fillStyle = "#e8a2a2"; ctx.fillRect(340, -12, 34, 24); ctx.restore();
+  }
+  function drawBrand() {
+    const brand = cfg.brand; ctx.save(); font(ctx, 27, 700); const tw = ctx.measureText(brand.text).width, w = tw + 98, x = W - 56 - w;
+    round(ctx, x, 40, w, 74, 18); ctx.fillStyle = "rgba(255,254,249,.94)"; ctx.fill(); ctx.strokeStyle = "rgba(36,123,136,.3)"; ctx.lineWidth = 1.5; ctx.stroke();
+    if (logoImage) { const s = Math.min(48 / logoImage.naturalWidth, 48 / logoImage.naturalHeight); ctx.drawImage(logoImage, x + 16 + (48 - logoImage.naturalWidth * s) / 2, 53 + (48 - logoImage.naturalHeight * s) / 2, logoImage.naturalWidth * s, logoImage.naturalHeight * s); }
+    else { round(ctx, x + 16, 53, 48, 48, 10); ctx.fillStyle = C.teal; ctx.fill(); font(ctx, 26, 800); ctx.fillStyle = C.paper; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(brand.mark || "A", x + 40, 78); }
+    font(ctx, 27, 700); ctx.fillStyle = C.ink; ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.fillText(brand.text, x + 76, 78); ctx.restore();
+  }
+  function drawDisclaimer() { ctx.save(); round(ctx, 90, 1768, 900, 74, 18); ctx.fillStyle = "rgba(32,41,46,.82)"; ctx.fill(); fit(ctx, cfg.disclaimer, 840, 22, 16, 600); ctx.fillStyle = C.paper; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(cfg.disclaimer, W / 2, 1806); ctx.restore(); }
+  function draw(t) {
+    reset(); const bg = ctx.createLinearGradient(0, 0, W, H); bg.addColorStop(0, "#edf2ef"); bg.addColorStop(1, C.background); ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+    const { scene, index, local } = sceneAt(t), enter = out(lin(local, 0, .38)); ctx.save(); ctx.globalAlpha = enter; ctx.translate((1 - enter) * 50, 0); drawSheet(scene, index);
+    const pencil = scene.kind === "summary" ? drawSummary(scene, local) : drawQuestion(scene, local);
+    (scene.doodles || []).forEach((d, i) => drawDoodle(d, local, cfg.seed + index * 20 + i)); drawPencil(pencil); ctx.restore();
+    drawBrand(); drawDisclaimer(); reset();
+  }
+  function loadLogo() { const src = cfg.brand && cfg.brand.logo; if (!src) return Promise.resolve(null); if (/^(?:[a-z][a-z\d+.-]*:|\/|\\)/i.test(src)) return Promise.reject(new Error("brand.logo must be a local relative path")); return new Promise((resolve, reject) => { const img = new Image(); img.onload = () => resolve(img); img.onerror = () => reject(new Error("Unable to load brand.logo: " + src)); img.src = src; }); }
+  const ready = (async () => { const sample = JSON.stringify(cfg) + "AuraMate 灵伴"; await Promise.all([document.fonts.load('700 54px "PingFang SC"', sample), document.fonts.load('400 54px "Kaiti SC"', sample)]); await document.fonts.ready; logoImage = await loadLogo(); buildPaper(); draw(0); })();
+  window.STYLE = { width: W, height: H, outputWidth: 1080, outputHeight: 1920, duration: cfg.duration, ready, render: async t => { await ready; const n = Number(t); draw(clamp(Number.isFinite(n) ? n : 0, 0, cfg.duration)); } };
+})();
+</script>
+</body>
+</html>

@@ -99,7 +99,7 @@ for name in "${CLIPS[@]}"; do
   a="$PROJECT/audio/$name.mp3"
   [ -s "$a" ] || { echo "  ✗ 缺配音或空文件: $a" >&2; exit 4; }
   d="$(dur "$a")"
-  ADUR+=("$d"); TS+=("$(fadd "$d" "$GAP")")
+  ADUR+=("$d"); TS+=("$(/usr/bin/env python3 -c 'import sys; print(float(sys.argv[1]) + float(sys.argv[2]))' "$d" "$GAP")")
   printf "  %s  voice=%.3fs  shot=%.3fs\n" "$name" "$d" "$(fadd "$d" "$GAP")"
 done
 
@@ -112,20 +112,7 @@ done
 # 这样误差不累积（每个边界各自只差半帧以内），而且音轨用同一套拍长，
 # 音画从头到尾严丝合缝。
 declare -a BT=()
-BTS="$(/usr/bin/env python3 -c '
-import sys
-fps = float(sys.argv[1]); ts = [float(x) for x in sys.argv[2:]]
-cum = 0.0; prev_f = 0; out = []; worst = 0.0; naive = 0.0
-for t in ts:
-    cum += t
-    f = round(cum * fps)
-    out.append((f - prev_f) / fps)
-    prev_f = f
-    naive += -(-t * fps // 1) / fps          # 老口径：逐拍向上取整
-    worst = max(worst, abs(naive - cum))
-print(" ".join(f"{x:.6f}" for x in out))
-print(f"{worst*1000:.0f}")
-' "$FPS" "${TS[@]}")"
+BTS="$(/usr/bin/env python3 "$HERE_LIB/timeline.py" --durations "${TS[@]}" --fps "$FPS")"
 BTLINE="$(printf '%s\n' "$BTS" | sed -n 1p)"
 DRIFT="$(printf '%s\n' "$BTS" | sed -n 2p)"
 for v in $BTLINE; do BT+=("$v"); done

@@ -247,11 +247,11 @@
         chrome(Math.round(value), 930, yy + 36, 42, col);
       }
     });
-    glass(54, 1280, 972, 280, CFG.colors.ticker);
-    text(g, CFG.text.judge, 90, 1340, 25, CFG.colors.ticker, 'left', 900);
+    glass(54, 1030, 972, 280, CFG.colors.ticker);
+    text(g, CFG.text.judge, 90, 1090, 25, CFG.colors.ticker, 'left', 900);
     scene.note.forEach((line, i) => {
       const count = Math.max(0, Math.floor((t - scene.noteAt - i * .30) * 28));
-      fitText(g, line.slice(0, Math.min(line.length, count)), 90, 1410 + i * 58, 29, 880, CFG.colors.white, 'left', 600);
+      fitText(g, line.slice(0, Math.min(line.length, count)), 90, 1160 + i * 58, 29, 880, CFG.colors.white, 'left', 600);
     });
   }
   function drawFinal(scene, t) {
@@ -260,21 +260,21 @@
     text(g, CFG.text.finalBoard, 540, 408, 30, CFG.colors.muted, 'center', 800);
     drawScoreTeam(308, 510, 0, values[0], true); drawScoreTeam(772, 510, 1, values[1], true);
     chrome(CFG.text.vs, 540, 690, 62, CFG.colors.white);
-    glass(54, 1080, 972, 480, decided ? CFG.colors.ticker : CFG.colors.dim);
-    text(g, decided ? CFG.text.resultReady : CFG.text.decisionPending, 540, 1150, 25, decided ? CFG.colors.ticker : CFG.colors.muted, 'center', 800);
+    glass(54, 1000, 972, 310, decided ? CFG.colors.ticker : CFG.colors.dim);
+    text(g, decided ? CFG.text.resultReady : CFG.text.decisionPending, 540, 1050, 25, decided ? CFG.colors.ticker : CFG.colors.muted, 'center', 800);
     if (decided && result.winner >= 0) {
       const line = CFG.text.resultLine.replace('{winner}', CFG.data.teams[result.winner].name).replace('{margin}', result.margin);
-      fitText(g, line, 540, 1255, 56, 880, teamColor(result.winner), 'center', 900);
+      fitText(g, line, 540, 1145, 56, 880, teamColor(result.winner), 'center', 900);
     } else if (decided) {
-      fitText(g, CFG.text.tied, 540, 1255, 56, 880, CFG.colors.ticker, 'center', 900);
+      fitText(g, CFG.text.tied, 540, 1145, 56, 880, CFG.colors.ticker, 'center', 900);
     } else {
-      const event = latestEvent(t); fitText(g, event ? event.note : scene.subtitle, 540, 1255, 32, 850, event ? teamColor(event.team) : CFG.colors.muted, 'center', 700);
+      const event = latestEvent(t); fitText(g, event ? event.note : scene.subtitle, 540, 1145, 32, 850, event ? teamColor(event.team) : CFG.colors.muted, 'center', 700);
     }
-    fitText(g, CFG.text.resultSubline, 540, 1320, 25, 850, CFG.colors.muted, 'center', 500);
+    fitText(g, CFG.text.resultSubline, 540, 1210, 25, 850, CFG.colors.muted, 'center', 500);
     CFG.data.rounds.forEach((round, i) => {
       const x = 194 + i * 346;
-      text(g, round.label, x, 1410, 23, CFG.colors.muted, 'center', 700);
-      text(g, `${round.values[0]} : ${round.values[1]}`, x, 1480, 48, CFG.colors.white, 'center', 900);
+      text(g, round.label, x, 1240, 23, CFG.colors.muted, 'center', 700);
+      text(g, `${round.values[0]} : ${round.values[1]}`, x, 1310, 48, CFG.colors.white, 'center', 900);
     });
   }
   function drawTicker(t) {

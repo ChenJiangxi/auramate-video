@@ -35,9 +35,18 @@ if [ "$TARGET" = claude ]; then
     if [ "$MODE" = symlink ]; then ln -s "$d" "$D/$name"; else cp -R "$d" "$D/$name"; fi
     echo "  ✓ $name"; n=$((n+1))
   done
+  mkdir -p "$DEST/.claude/assets"
+  rm -rf "$DEST/.claude/assets/brand"
+  cp -R "$ROOT/assets/brand" "$DEST/.claude/assets/brand"
+  echo "  ✓ assets/brand（官方 AuraMate logo）"
+  rm -rf "$DEST/.claude/lib"
+  cp -R "$ROOT/lib" "$DEST/.claude/lib"
+  echo "  ✓ lib（timeline / audio / audit 等运行脚本）"
+  if [ ! -e "$DEST/.claude/node_modules" ] && [ ! -L "$DEST/.claude/node_modules" ]; then ln -s "$ROOT/node_modules" "$DEST/.claude/node_modules"; fi
+  echo "  ✓ node_modules → $ROOT/node_modules（setup.sh 会补齐依赖）"
   echo
   echo "装了 $n 个 skill 到 ${D}（${MODE}）"
-  echo "lib/ 没复制 —— 用绝对路径调用：${ROOT}/lib/..."
+  echo "lib/ 与 assets/brand 已复制；node_modules 链接到原仓库，便于安装后运行渲染器"
   echo "下一步: ${ROOT}/setup.sh --check"
   exit 0
 fi

@@ -9,6 +9,7 @@ SLUG="$(basename "$DIR")"
 [ "${1:-}" = "--slug" ] && SLUG="$2"
 
 mkdir -p "$DIR"/{audio/samples,footage/ext,footage/rec,html/cards,html/beats,assets,work,subs}
+[ -f "$DIR/assets/official-logo.jpg" ] || cp "$REPO/assets/brand/auramate-logo-official-1024.jpg" "$DIR/assets/official-logo.jpg"
 cd "$DIR"
 
 [ -f topic.md ] || cat > topic.md <<'EOF'

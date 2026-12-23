@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=1080, initial-scale=1">
+  <title>Ink grid procedural visual template</title>
+  <style>
+    html, body { margin: 0; width: 1080px; height: 1920px; overflow: hidden; background: #07090d; }
+    canvas { display: block; width: 1080px; height: 1920px; }
+  </style>
+</head>
+<body>
+<canvas id="stage" width="1080" height="1920" aria-label="Procedural ink grid frame"></canvas>
+<script src="./config.js"></script>
+<script>
+(() => {
+  "use strict";
+  const cfg = window.STYLE_CONFIG;
+  if (!cfg) throw new Error("STYLE_CONFIG is required");
+  const C = cfg.colors, D = cfg.data, W = 1080, H = 1920, TAU = Math.PI * 2;
+  const SANS = '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif';
+  const MONO = '"SFMono-Regular", Menlo, monospace';
+  const canvas = document.getElementById("stage"), ctx = canvas.getContext("2d"), bg = document.createElement("canvas");
+  bg.width = W; bg.height = H; let logoImage = null;
+  const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+  const mix = (a, b, q) => a + (b - a) * q;
+  const lin = (t, a, d) => clamp((t - a) / Math.max(.0001, d));
+  const smooth = q => { q = clamp(q); return q * q * (3 - 2 * q); };
+  const out = q => 1 - Math.pow(1 - clamp(q), 3);
+  function rng(seed) { let s = seed | 0; return () => { s = s + 0x6D2B79F5 | 0; let n = Math.imul(s ^ s >>> 15, 1 | s); n = n + Math.imul(n ^ n >>> 7, 61 | n) ^ n; return ((n ^ n >>> 14) >>> 0) / 4294967296; }; }
+  function reset(g = ctx) { g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = "source-over"; g.filter = "none"; g.textAlign = "left"; g.textBaseline = "alphabetic"; g.lineCap = "butt"; g.lineJoin = "miter"; g.setLineDash([]); g.shadowColor = "transparent"; g.shadowBlur = 0; g.shadowOffsetX = 0; g.shadowOffsetY = 0; g.letterSpacing = "0px"; }
+  function font(g, size, weight = 500, family = SANS) { g.font = `${weight} ${size}px ${family}`; }
+  function fit(g, value, max, size, min = 18, weight = 700, family = SANS) { let s = size; font(g, s, weight, family); while (s > min && g.measureText(value).width > max) { s -= 1; font(g, s, weight, family); } return s; }
+  function round(g, x, y, w, h, r) { g.beginPath(); g.roundRect(x, y, w, h, r); }
+  function hex(h) { const n = parseInt(h.slice(1), 16); return [n >> 16, n >> 8 & 255, n & 255]; }
+  function rgba(h, a) { return `rgba(${hex(h).join(",")},${a})`; }
+  function buildBackground() { const g = bg.getContext("2d"), R = rng(cfg.seed); reset(g); g.fillStyle = C.background; g.fillRect(0, 0, W, H); const glow = g.createRadialGradient(540, 900, 30, 540, 900, 900); glow.addColorStop(0, "rgba(55,66,84,.30)"); glow.addColorStop(1, "rgba(0,0,0,0)"); g.fillStyle = glow; g.fillRect(0, 0, W, H); g.strokeStyle = C.grid; g.lineWidth = 1; for (let x = 0; x <= W; x += 60) { g.globalAlpha = x % 300 === 0 ? .65 : .3; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); } for (let y = 0; y <= H; y += 60) { g.globalAlpha = y % 300 === 0 ? .65 : .3; g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); } g.globalAlpha = 1; for (let i = 0; i < 240; i++) { g.fillStyle = `rgba(232,225,209,${.04 + R() * .16})`; g.beginPath(); g.arc(R() * W, R() * H, .4 + R() * 1.4, 0, TAU); g.fill(); } }
+  const scenes = [];
+  { let cursor = 0; for (const s of cfg.scenes) { const start = Number.isFinite(s.start) ? s.start : cursor, end = Number.isFinite(s.end) ? s.end : start + s.duration; scenes.push({ ...s, start, end, duration: end - start }); cursor = end; } }
+  function sceneAt(t) { let i = scenes.findIndex((s, k) => t >= s.start && (t < s.end || k === scenes.length - 1)); if (i < 0) i = t < scenes[0].start ? 0 : scenes.length - 1; const scene = scenes[i]; return { scene, index: i, local: clamp(t - scene.start, 0, scene.duration) }; }
+  function lineProgress(a, b, q, color, width, alpha = 1) { if (q <= 0) return; ctx.save(); ctx.globalAlpha = alpha; ctx.strokeStyle = color; ctx.lineWidth = width; ctx.lineCap = "round"; ctx.shadowColor = color; ctx.shadowBlur = width * 2; ctx.beginPath(); ctx.moveTo(...a); ctx.lineTo(mix(a[0], b[0], out(q)), mix(a[1], b[1], out(q))); ctx.stroke(); ctx.restore(); }
+  function drawGraph(local) {
+    const pos = {}; D.graph.nodes.forEach(n => { pos[n.id] = [110 + n.x * 860, 460 + n.y * 850]; });
+    D.graph.edges.forEach((e, i) => lineProgress(pos[e.from], pos[e.to], lin(local, .15 + i * .09, .65), i % 4 === 0 ? C.cyan : C.gold, 1.5 + e.weight * 5, .32 + e.weight * .45));
+    D.graph.nodes.forEach((n, i) => { const p = pos[n.id], q = out(lin(local, .35 + i * .12, .55)); if (q <= 0) return; ctx.save(); ctx.globalAlpha = q; ctx.translate(...p); ctx.scale(.7 + .3 * q, .7 + .3 * q); const col = [C.gold, C.cyan, C.violet][i % 3]; ctx.shadowColor = col; ctx.shadowBlur = 22; ctx.fillStyle = C.background; ctx.strokeStyle = col; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(0, 0, 54, 0, TAU); ctx.fill(); ctx.stroke(); ctx.shadowBlur = 0; font(ctx, 32, 700, MONO); ctx.fillStyle = col; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(String(n.value), 0, -4); font(ctx, 22, 600); ctx.fillStyle = C.ink; ctx.fillText(n.label, 0, 91); ctx.restore(); });
+  }
+  function drawRings(local) {
+    const cx = 540, cy = 935, maxR = 350; font(ctx, 20, 700, MONO); ctx.fillStyle = C.muted; ctx.fillText(D.rings.title, 110, 450);
+    for (let tick = 0; tick < 120; tick++) { const a = tick / 120 * TAU, r0 = maxR + (tick % 10 === 0 ? 22 : 12), r1 = maxR + 30; ctx.strokeStyle = tick % 10 === 0 ? rgba(C.ink, .5) : rgba(C.ink, .18); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0); ctx.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1); ctx.stroke(); }
+    D.rings.items.forEach((item, i) => { const r = 155 + i * 58, q = out(lin(local, .25 + i * .22, .85)), col = [C.gold, C.cyan, C.violet, C.coral][i % 4]; ctx.strokeStyle = rgba(C.ink, .12); ctx.lineWidth = 15; ctx.beginPath(); ctx.arc(cx, cy, r, 0, TAU); ctx.stroke(); ctx.strokeStyle = col; ctx.lineWidth = 15; ctx.lineCap = "round"; ctx.shadowColor = col; ctx.shadowBlur = 14; ctx.beginPath(); ctx.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + TAU * item.value / item.max * q); ctx.stroke(); ctx.shadowBlur = 0; const a = -Math.PI / 2 + TAU * item.value / item.max * q + local * .08; ctx.fillStyle = col; ctx.beginPath(); ctx.arc(cx + Math.cos(a) * r, cy + Math.sin(a) * r, 7, 0, TAU); ctx.fill();
+      const y = 1180 + i * 58; ctx.fillStyle = col; ctx.fillRect(170, y - 15, 26, 6); font(ctx, 24, 600); ctx.fillStyle = C.ink; ctx.fillText(item.label, 218, y); font(ctx, 25, 700, MONO); ctx.textAlign = "right"; ctx.fillText(`${item.value} / ${item.max}`, 905, y); ctx.textAlign = "left"; });
+    font(ctx, 88, 300, MONO); ctx.fillStyle = C.ink; ctx.textAlign = "center"; ctx.fillText("KIT", cx, cy + 24); ctx.textAlign = "left";
+  }
+  function drawMatrix(local) {
+    const M = D.matrix, rows = M.values.length, cols = M.values[0].length, cell = Math.min(112, 690 / cols), x0 = 245, y0 = 535;
+    font(ctx, 20, 700, MONO); ctx.fillStyle = C.muted; ctx.fillText(M.title, 110, 450);
+    M.columnLabels.forEach((label, j) => { font(ctx, 22, 700, MONO); ctx.fillStyle = C.muted; ctx.textAlign = "center"; ctx.fillText(label, x0 + j * cell + cell / 2, y0 - 26); });
+    M.values.forEach((row, i) => { font(ctx, 22, 700, MONO); ctx.fillStyle = C.muted; ctx.textAlign = "right"; ctx.fillText(M.rowLabels[i], x0 - 28, y0 + i * cell + cell / 2 + 8); row.forEach((v, j) => { const q = out(lin(local, .15 + (i * cols + j) * .018, .5)), p = v / M.max, col = j === cols - 1 ? C.cyan : C.gold; ctx.save(); ctx.globalAlpha = q; ctx.fillStyle = rgba(col, .07 + p * .78); ctx.fillRect(x0 + j * cell + 3, y0 + i * cell + 3, cell - 6, cell - 6); ctx.strokeStyle = rgba(C.ink, .12); ctx.lineWidth = 1; ctx.strokeRect(x0 + j * cell + 3, y0 + i * cell + 3, cell - 6, cell - 6); if (p > .45) { font(ctx, 20, 700, MONO); ctx.fillStyle = C.ink; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(String(v), x0 + j * cell + cell / 2, y0 + i * cell + cell / 2); } ctx.restore(); }); });
+    const sums = M.values.map(row => row.reduce((a, b) => a + b, 0)), maxSum = Math.max(...sums), base = y0 + rows * cell + 150;
+    sums.forEach((sum, i) => { const q = out(lin(local, 1.15 + i * .08, .65)), h = 150 * sum / maxSum * q, x = x0 + i * cell + 17; ctx.fillStyle = i === sums.indexOf(maxSum) ? C.cyan : rgba(C.gold, .6); ctx.fillRect(x, base - h, cell - 34, h); font(ctx, 17, 600, MONO); ctx.fillStyle = C.ink; ctx.textAlign = "center"; ctx.fillText(String(sum), x + (cell - 34) / 2, base - h - 12); });
+    font(ctx, 19, 600, MONO); ctx.fillStyle = C.muted; ctx.textAlign = "left"; ctx.fillText("ROW SUM", 90, base + 5);
+  }
+  function drawText(scene, local) { const q = out(lin(local, 0, .45)); ctx.save(); ctx.globalAlpha = q; font(ctx, 20, 700, MONO); ctx.fillStyle = C.gold; ctx.fillText(scene.kicker, 64, 190); fit(ctx, scene.title, 960, 51, 30, 800); ctx.fillStyle = C.ink; ctx.fillText(scene.title, 64, 262); ctx.fillStyle = rgba(C.gold, .5); ctx.fillRect(64, 300, 952, 1); ctx.restore(); round(ctx, 70, 1660, 940, 82, 14); ctx.fillStyle = "rgba(5,7,10,.78)"; ctx.fill(); fit(ctx, scene.note, 890, 23, 17, 500); ctx.fillStyle = C.muted; ctx.textAlign = "center"; ctx.fillText(scene.note, 540, 1711); ctx.textAlign = "left"; }
+  function drawBrand() { const brand = cfg.brand; ctx.save(); font(ctx, 27, 700); const tw = ctx.measureText(brand.text).width, w = tw + 98, x = W - 56 - w; round(ctx, x, 40, w, 74, 18); ctx.fillStyle = "rgba(7,9,13,.84)"; ctx.fill(); ctx.strokeStyle = rgba(C.gold, .35); ctx.stroke(); if (logoImage) { const s = Math.min(48 / logoImage.naturalWidth, 48 / logoImage.naturalHeight); ctx.drawImage(logoImage, x + 16 + (48 - logoImage.naturalWidth * s) / 2, 53 + (48 - logoImage.naturalHeight * s) / 2, logoImage.naturalWidth * s, logoImage.naturalHeight * s); } else { ctx.strokeStyle = C.gold; ctx.lineWidth = 1.5; ctx.strokeRect(x + 16, 53, 48, 48); font(ctx, 25, 500); ctx.fillStyle = C.ink; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(brand.mark || "A", x + 40, 78); } font(ctx, 27, 700); ctx.fillStyle = C.ink; ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.fillText(brand.text, x + 76, 78); ctx.restore(); }
+  function drawDisclaimer() { ctx.save(); fit(ctx, cfg.disclaimer, 700, 19, 14, 500); ctx.fillStyle = C.muted; ctx.textAlign = "center"; ctx.fillText(cfg.disclaimer, 540, 1820); ctx.restore(); }
+  function draw(t) { reset(); ctx.drawImage(bg, 0, 0); const { scene, local } = sceneAt(t); ctx.save(); const enter = out(lin(local, 0, .45)); ctx.globalAlpha = enter; ctx.translate(0, (1 - enter) * 24); if (scene.kind === "graph") drawGraph(local); else if (scene.kind === "rings") drawRings(local); else drawMatrix(local); ctx.restore(); drawText(scene, local); drawBrand(); drawDisclaimer(); reset(); }
+  function loadLogo() { const src = cfg.brand && cfg.brand.logo; if (!src) return Promise.resolve(null); if (/^(?:[a-z][a-z\d+.-]*:|\/|\\)/i.test(src)) return Promise.reject(new Error("brand.logo must be a local relative path")); return new Promise((resolve, reject) => { const img = new Image(); img.onload = () => resolve(img); img.onerror = () => reject(new Error("Unable to load brand.logo: " + src)); img.src = src; }); }
+  const ready = (async () => { const sample = JSON.stringify(cfg) + "AuraMate 灵伴"; await Promise.all([document.fonts.load('800 51px "PingFang SC"', sample), document.fonts.load('700 32px Menlo', sample)]); await document.fonts.ready; logoImage = await loadLogo(); buildBackground(); draw(0); })();
+  window.STYLE = { width: W, height: H, outputWidth: 1080, outputHeight: 1920, duration: cfg.duration, ready, render: async t => { await ready; const n = Number(t); draw(clamp(Number.isFinite(n) ? n : 0, 0, cfg.duration)); } };
+})();
+</script>
+</body>
+</html>

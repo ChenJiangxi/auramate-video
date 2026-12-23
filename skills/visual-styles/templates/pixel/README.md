@@ -21,9 +21,9 @@ Edit `config.js` to replace the example:
 - `data.rounds` supplies the round indicators and final round recap. Keep its values consistent with the events in the matching scene. The example rounds sum to Node A 19 and Node B 16.
 - `data.scoreMax` sets the top bar scale. `resultAt` controls the final result overlay. `seed` fixes stars, particles, and other decorative variation.
 - `colors` controls the shared palette and the three arena palettes. Scanlines use a fixed row pattern and the configured `scanline` color.
-- `brand.text` and `disclaimer` are drawn on every frame in the safe areas. `brand.logo` is optional: set it to a local relative image path such as `assets/official-logo.png`, and the image loads during `STYLE.ready` and is drawn beside the brand text. Absolute paths and network URLs are rejected.
+- `brand.text` and `disclaimer` are drawn on every frame in the safe areas. `brand.logo` is optional: set it to a local relative image path such as `assets/official-logo.jpg`, and the image loads during `STYLE.ready` and is drawn beside the brand text. Absolute paths and network URLs are rejected.
 
-The default A badge is an example-only placeholder, not the official logo. Production must supply the approved official logo through `brand.logo` and keep the brand text and disclaimer readable. No logo asset is bundled here.
+The default A badge is an example-only placeholder, not the official logo. Production must supply the approved official logo through `brand.logo` and keep the brand text and disclaimer readable. The repository provides it at `assets/brand/auramate-logo-official-1024.jpg`; copy that file into your project and use a relative path.
 
 ## Renderer contract
 

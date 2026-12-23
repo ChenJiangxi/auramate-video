@@ -1,5 +1,6 @@
 window.STYLE_CONFIG = {
   duration: 12,
+  captionY: 1400,
   brand: {
     text: "AuraMate 灵伴",
     mark: "A",

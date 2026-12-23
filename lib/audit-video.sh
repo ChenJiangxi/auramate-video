@@ -49,6 +49,14 @@ while [ $# -gt 0 ]; do
 done
 [ -n "$PROJECT" ] && [ -d "$PROJECT" ] || { echo "需要 --project <dir>" >&2; exit 2; }
 PROJECT="$(cd "$PROJECT" && pwd)"
+if [ -n "$VIDEO" ] && [ ! -f "$VIDEO" ]; then
+  if [ -f "$PROJECT/$VIDEO" ]; then
+    VIDEO="$PROJECT/$VIDEO"
+  else
+    echo "  ✗ 指定的成片不存在：${VIDEO}（PROJECT 相对路径也找不到）" >&2
+    exit 2
+  fi
+fi
 [ "$FIXTURE" = 1 ] && [ "$ORIGINAL" = 1 ] && { echo "--fixture 与 --original-audio 不能同时使用" >&2; exit 2; }
 
 hard=0; soft=0
@@ -73,6 +81,19 @@ elif [ "$ORIGINAL" = 1 ]; then
   skip "edit 原素材原声、无新增 TTS：按 director 例外不检查新增旁白审批与音频指纹"
 else
   skip "明确合成 fixture：不检查内容审批与真实音频指纹"
+fi
+if [ "$FIXTURE" = 0 ] && [ "$ORIGINAL" = 0 ]; then
+  if ! "$PY" - "$PROJECT" "$HERE" <<'PY'
+import hashlib, os, sys
+project, lib = sys.argv[1:]
+actual = os.path.join(project, 'assets/official-logo.jpg')
+expected = os.path.join(lib, '../assets/brand/auramate-logo-official-1024.jpg')
+def sha(path): return hashlib.sha256(open(path, 'rb').read()).hexdigest()
+if not os.path.isfile(actual) or sha(actual) != sha(expected):
+    print('  ✗ 缺官方 logo 或文件被替换：assets/official-logo.jpg')
+    raise SystemExit(1)
+PY
+  then bad "官方 logo 文件无效"; fi
 fi
 if [ -f "$PROJECT/clips.json" ]; then
   if "$PY" "$HERE/check-script.py" --project "$PROJECT" --rate "$RATE" --target "$TARGET" >/tmp/av-au-s.log 2>&1; then
@@ -121,6 +142,73 @@ elif [ -d "$PROJECT/audio" ] && [ -f "$PROJECT/clips.json" ]; then
 else
   [ "$FIXTURE" = 1 ] && skip "fixture 还没配音（audio/ 为空）" || bad "缺 audio/ 或 clips.json，真实交付无法核对配音"
 fi
+
+# ---------------------------------------------------------------- ③b 样式构建
+sec "③b 视觉模板构建"
+if [ "$ORIGINAL" = 1 ]; then
+  skip "edit 原素材不经过视觉模板构建"
+elif "$PY" - "$PROJECT" "$FIXTURE" "$GAP" >/tmp/av-au-style.log 2>&1 <<'PYEOF'
+import glob, hashlib, json, os, subprocess, sys
+P, fixture, gap = sys.argv[1], sys.argv[2] == '1', float(sys.argv[3])
+def sha(path): return hashlib.sha256(open(path, 'rb').read()).hexdigest()
+def duration(path):
+    return float(subprocess.check_output(['ffprobe', '-v', 'error', '-show_entries', 'format=duration',
+        '-of', 'default=noprint_wrappers=1:nokey=1', path], text=True).strip())
+errors = []
+clips_path = os.path.join(P, 'clips.json')
+raw_clips = open(clips_path, 'rb').read() if os.path.isfile(clips_path) else b''
+clips_hash = hashlib.sha256(raw_clips).hexdigest() if raw_clips else ''
+for build_path in sorted(glob.glob(os.path.join(P, 'html/styles/*/style-build.json'))):
+    folder = os.path.dirname(build_path)
+    try:
+        build = json.load(open(build_path, encoding='utf-8'))
+        if build.get('clips_sha256') != clips_hash: errors.append(f'{folder}: clips 已变化')
+        if build.get('config_sha256') != sha(os.path.join(folder, 'config.js')): errors.append(f'{folder}: config.js 已变化')
+        if build.get('template_sha256') != sha(os.path.join(folder, 'index.html')): errors.append(f'{folder}: 模板源码已变化')
+        if build.get('gap') != gap: errors.append(f'{folder}: GAP 不一致')
+        for clip in json.loads(raw_clips):
+            audio = os.path.join(P, 'audio', clip['name'] + '.mp3')
+            if build.get('audio', {}).get(clip['name']) != sha(audio): errors.append(f'{folder}: {clip["name"]} 音频已变化')
+        master = build.get('visual_master')
+        if not fixture and not master:
+            errors.append(f'{folder}: 尚未生成无声视觉母版')
+        elif master:
+            video = os.path.join(P, master)
+            if build.get('visual_sha256') != sha(video): errors.append(f'{folder}: 视觉母版已替换')
+            if abs(duration(video) - float(build.get('visual_duration', -1))) > 0.05:
+                errors.append(f'{folder}: 视觉母版时长与交付记录不一致')
+            if abs(duration(video) - float(build.get('duration', -1))) > 0.05:
+                errors.append(f'{folder}: 视觉母版时长与音频时间轴不一致')
+        shots_name = build.get('shots_tsv')
+        if shots_name:
+            shots_path = os.path.join(P, shots_name)
+            rows = [line.split('\t') for line in open(shots_path, encoding='utf-8').read().splitlines() if line.strip()]
+            if len(rows) != len(build.get('scenes', [])): errors.append(f'{folder}: shots.tsv 场景数不一致')
+            for row, scene in zip(rows, build.get('scenes', [])):
+                if len(row) < 4 or row[0] != scene['name'] or row[1] != 'full' or row[2] != master \
+                        or abs(float(row[3]) - scene['start']) > 0.001:
+                    errors.append(f'{folder}: shots.tsv 与视觉母版时间轴不一致')
+        subtitle_path = os.path.join(P, 'subs/manifest.json')
+        if os.path.isfile(subtitle_path):
+            subtitle = json.load(open(subtitle_path, encoding='utf-8'))
+            if subtitle.get('y') != build.get('caption_y'):
+                errors.append(f'{folder}: 字幕基线与 caption_y 不一致')
+    except (OSError, ValueError, KeyError, json.JSONDecodeError) as exc:
+        errors.append(f'{build_path}: {exc}')
+if errors:
+    print('\n'.join('  ✗ ' + error for error in errors))
+    raise SystemExit(1)
+if not glob.glob(os.path.join(P, 'html/styles/*/index.html')):
+    print('  ○ 未使用 visual-styles 模板')
+elif not glob.glob(os.path.join(P, 'html/styles/*/style-build.json')):
+    if not fixture:
+        print('  ✗ 使用 visual-styles 模板但缺 style-build.json；先运行 build-style-config.js')
+        raise SystemExit(1)
+else:
+    print('  ✓ 样式配置、源码、音频与视觉母版指纹一致')
+PYEOF
+  then ok "视觉模板构建记录有效"
+  else bad "视觉模板构建记录失效"; sed -n '1,15p' /tmp/av-au-style.log | sed 's/^/    /'; fi
 
 # ---------------------------------------------------------------- ④⑤ 分镜 + 画面构成
 sec "④ 分镜覆盖 / ⑤ 画面构成"
@@ -323,6 +411,63 @@ if [ -n "$VIDEO" ] && [ -f "$VIDEO" ]; then
         --min-dur "$tmin" --max-dur "$tmax" >/tmp/av-au-v.log 2>&1; then
     ok "$(sed -n '2p' /tmp/av-au-v.log | sed 's/^ *//')"
   else bad "成片不合格"; grep '✗' /tmp/av-au-v.log | sed 's/^/    /'; fi
+  # 交付文件必须对应实际烧录记录，不能拿旧 MP4 配一份新 sidecar。
+  if [ "$ORIGINAL" = 1 ]; then
+    skip "edit 原素材以原始视频和音频为准，不要求 burn 交付指纹"
+  elif [ -f "$VIDEO.delivery.json" ]; then
+    if "$PY" - "$PROJECT" "$VIDEO" >/tmp/av-au-delivery.log 2>&1 <<'PYEOF'
+import hashlib, json, os, subprocess, sys
+P, video = sys.argv[1], sys.argv[2]
+def sha(path): return hashlib.sha256(open(path, 'rb').read()).hexdigest()
+delivery_path = video + '.delivery.json'
+delivery = json.load(open(delivery_path, encoding='utf-8'))
+errors = []
+if delivery.get('output_sha256') != sha(video): errors.append('MP4 已被替换，与 delivery.json 输出哈希不一致')
+if os.path.basename(delivery.get('output', '')) != os.path.basename(video): errors.append('delivery.json 对应的文件名不同')
+for label, expected in delivery.get('manifests', {}).items():
+    path = os.path.join(P, label)
+    if not os.path.isfile(path) or sha(path) != expected: errors.append(f'实际烧录清单已变化：{label}')
+source_video = delivery.get('source_video')
+if source_video:
+    source_path = source_video.get('path', '')
+    if not os.path.isabs(source_path): source_path = os.path.join(P, source_path)
+    if not os.path.isfile(source_path) or sha(source_path) != source_video.get('sha256'):
+        errors.append('源视频与交付记录不一致')
+if delivery.get('clips_sha256') and delivery['clips_sha256'] != sha(os.path.join(P, 'clips.json')):
+    errors.append('clips.json 与交付记录不一致')
+for name, expected in delivery.get('audio', {}).items():
+    path = os.path.join(P, 'audio', name + '.mp3')
+    if not os.path.isfile(path) or sha(path) != expected: errors.append(f'{name}: 音频与交付记录不一致')
+if delivery.get('subtitle_manifest_sha256'):
+    if delivery['subtitle_manifest_sha256'] != sha(os.path.join(P, 'subs/manifest.json')):
+        errors.append('subs/manifest.json 与交付记录不一致')
+for label, expected in delivery.get('style_builds', {}).items():
+    path = os.path.join(P, label)
+    if not os.path.isfile(path) or sha(path) != expected: errors.append(f'样式构建记录已变化：{label}')
+probe = json.loads(subprocess.check_output(['ffprobe', '-v', 'error', '-show_entries',
+    'stream=nb_frames:format=duration', '-of', 'json', video], text=True))
+actual = float(probe['format']['duration'])
+expected = delivery.get('expected_duration')
+if expected is not None and abs(actual - float(expected)) > 0.05:
+    errors.append(f'成片时长 {actual:.3f}s 与预期 {float(expected):.3f}s 不一致')
+if delivery.get('expected_frames') and probe.get('streams'):
+    frames = probe['streams'][0].get('nb_frames')
+    if frames and abs(int(frames) - int(delivery['expected_frames'])) > 1:
+        errors.append(f'成片帧数 {frames} 与预期 {delivery["expected_frames"]} 不一致')
+if abs(actual - float(delivery.get('duration', -1))) > 0.05:
+    errors.append('成片时长与 delivery.json 自身记录不一致')
+if errors:
+    print('\n'.join('  ✗ ' + error for error in errors))
+    raise SystemExit(1)
+print('  ✓ 输出文件、字幕清单、clips、音频与样式构建记录一致')
+PYEOF
+    then ok "交付文件与烧录记录一致"
+    else bad "交付文件与烧录记录不一致"; sed -n '1,15p' /tmp/av-au-delivery.log | sed 's/^/    /'; fi
+  elif [ "$FIXTURE" = 1 ]; then
+    skip "合成 fixture 不要求 burn 交付指纹"
+  else
+    bad "缺 ${VIDEO}.delivery.json；重新运行 burn-subs.sh 绑定实际输出与字幕清单"
+  fi
   # 「后半段没声音」这类问题肉眼看不出来（画面照常走），必须机器查
   nsil=$(ffmpeg -hide_banner -nostats -i "$VIDEO" -af silencedetect=noise=-45dB:d=1.5 -f null - 2>&1 \
          | grep -c silence_start || true)

@@ -131,8 +131,10 @@ if "$ROOT/install.sh" claude "$IT/claude" >/dev/null 2>&1 \
    && [ -d "$IT/claude/.claude/skills/video-master" ] \
    && [ -f "$IT/claude/.claude/skills/lingban-video-director/scripts/check-production-gate.py" ] \
    && [ -f "$IT/claude/.claude/skills/visual-styles/lib/render-style.js" ] \
-   && [ -f "$IT/claude/.claude/skills/visual-styles/templates/nianhua/index.html" ]; then
-  ok "claude target：skills、director 检查脚本与视觉模板完整复制"
+   && [ -f "$IT/claude/.claude/skills/visual-styles/templates/nianhua/index.html" ] \
+   && [ -f "$IT/claude/.claude/assets/brand/auramate-logo-official-1024.jpg" ] \
+   && [ -f "$IT/claude/.claude/lib/timeline.py" ]; then
+  ok "claude target：skills、director、视觉模板、官方 logo 与运行库完整复制"
 else bad "claude target 失败"; fi
 if "$ROOT/install.sh" codex "$IT/codex" >/dev/null 2>&1 && [ -f "$IT/codex/AGENTS.md" ]; then
   if grep -q '__REPO__' "$IT/codex/AGENTS.md"; then bad "AGENTS.md 里还有没替换的占位符"

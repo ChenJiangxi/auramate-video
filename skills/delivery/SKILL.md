@@ -92,7 +92,8 @@ ffmpeg -i final.mp4 -vf "select='not(mod(n,90))',scale=360:-1,tile=4x3" \
 
 ```bash
 lib/audit-video.sh --project . --video <成片.mp4> --target 40-60   # 审批、音频指纹 + 机械检查
-# 真实工程仍带 audio/.placeholder 或音频指纹过期会硬失败；--fixture 只用于明确合成样例。
+# 真实工程仍带 audio/.placeholder、音频／字幕指纹过期或缺 <成片>.delivery.json 都会硬失败。
+# --fixture 只用于明确合成样例。
 # edit 只剪原素材原声且无新增 TTS 时改用 --original-audio；新增旁白不得使用。
 ```
 

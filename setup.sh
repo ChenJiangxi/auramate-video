@@ -80,13 +80,13 @@ if [ "$MINIMAL" = 0 ]; then
   say "可选（对应具体能力）"
   if command -v node >/dev/null; then
     ok "node $(node -v)"
-    if ! node -e "require('playwright')" 2>/dev/null; then
+    if ! (cd "$ROOT" && node -e "require('playwright')" 2>/dev/null); then
       [ "$CHECK" = 0 ] && (cd "$ROOT" && npm install --silent playwright >/dev/null 2>&1)
     fi
-    if node -e "require('playwright')" 2>/dev/null; then
+    if (cd "$ROOT" && node -e "require('playwright')" 2>/dev/null); then
       ok "playwright"
       if [ "$CHECK" = 0 ]; then
-        npx --yes playwright install chromium >/dev/null 2>&1 \
+        (cd "$ROOT" && npx --yes playwright install chromium >/dev/null 2>&1) \
           && ok "chromium 已就绪" || opt "chromium 没装上（可能是出网受限）—— 录屏/渲卡不可用"
       fi
     else opt "playwright 没装上 —— 产品录屏 / HTML 卡渲染不可用"; fi
@@ -109,8 +109,8 @@ cap "剪辑合成（build / 竖版化 / 交付）" 'command -v ffmpeg >/dev/null
 cap "字幕 / 封面 / 图片补丁"           '[ -n "'"$PY"'" ] && [ -n "'"${F:-}"'" ]' "装 python3 + Pillow + 中文字体"
 cap "占位配音（无需任何 key）"          'command -v ffmpeg >/dev/null' "装 ffmpeg"
 cap "真配音（MiniMax）"                'command -v node >/dev/null && [ -n "${MINIMAX_API_KEY:-}" ]' "装 node + 设 MINIMAX_API_KEY（见 SECRETS-CHECKLIST.md）"
-cap "产品录屏"                          'node -e "require(\"playwright\")" 2>/dev/null' "npm i playwright && npx playwright install chromium，另需目标站凭据"
-cap "HTML 卡渲染"                       'node -e "require(\"playwright\")" 2>/dev/null' "同上"
+cap "产品录屏"                          'cd "$ROOT" && node -e "require(\"playwright\")" 2>/dev/null' "npm i playwright && npx playwright install chromium，另需目标站凭据"
+cap "HTML 卡渲染 / 视觉模板"             'cd "$ROOT" && node -e "require(\"playwright\")" 2>/dev/null' "同上"
 cap "扒外部真实切片"                    'command -v yt-dlp >/dev/null' "装 yt-dlp"
 
 say "下一步"

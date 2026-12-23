@@ -23,10 +23,10 @@ The example has three 4-second scenes, for a total of 12 seconds. Its text is ge
 - `subject`: one of `orbits`, `network`, or `flow`. Every plate is drawn procedurally; no engraving scans or generated images are included.
 - `brand.text`: badge text; the example default is `AuraMate 灵伴`.
 - `brand.mark`: fallback letter for the example-only `A` badge.
-- `brand.logo`: optional **local relative image path**, for example `assets/official-logo.png`. `null` uses the procedural example badge.
+- `brand.logo`: optional **local relative image path**, for example `assets/official-logo.jpg`. `null` uses the procedural example badge.
 - `disclaimer`: persistent safe-area disclaimer text.
 
-The default `A` badge is an example placeholder, **not an official logo**. Real production must supply the official logo asset through `brand.logo` and keep the approved brand text. No official logo or other official image assets are included. A configured logo is loaded during `STYLE.ready`; a missing or invalid path rejects that promise instead of silently omitting the logo.
+The default `A` badge is an example placeholder, **not an official logo**. Real production must supply the official logo asset through `brand.logo` and keep the approved brand text. The repository provides it at `assets/brand/auramate-logo-official-1024.jpg`; copy that file into your project and use a relative path. A configured logo is loaded during `STYLE.ready`; a missing or invalid path rejects that promise instead of silently omitting the logo.
 
 ## Renderer contract
 

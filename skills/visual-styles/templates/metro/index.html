@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=1080, initial-scale=1">
+  <title>Metro procedural visual template</title>
+  <style>
+    html, body { margin: 0; width: 1080px; height: 1920px; overflow: hidden; background: #efede6; }
+    canvas { display: block; width: 1080px; height: 1920px; }
+  </style>
+</head>
+<body>
+<canvas id="stage" width="1080" height="1920" aria-label="Procedural metro map frame"></canvas>
+<script src="./config.js"></script>
+<script>
+(() => {
+  "use strict";
+  const cfg = window.STYLE_CONFIG;
+  if (!cfg) throw new Error("STYLE_CONFIG is required");
+  const C = cfg.colors, T = cfg.text, W = 1080, H = 1920, TAU = Math.PI * 2;
+  const SANS = '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif';
+  const MONO = '"SFMono-Regular", Menlo, monospace';
+  const canvas = document.getElementById("stage"), ctx = canvas.getContext("2d");
+  let logoImage = null, activeCamera = null;
+  const labelBoxes = [];
+  const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+  const mix = (a, b, q) => a + (b - a) * q;
+  const lin = (t, a, d) => clamp((t - a) / Math.max(.0001, d));
+  const smooth = q => { q = clamp(q); return q * q * (3 - 2 * q); };
+  const out = q => 1 - Math.pow(1 - clamp(q), 3);
+  function hash(i, j = 0) { let h = Math.imul(i | 0, 374761393) + Math.imul(j | 0, 668265263) | 0; h = Math.imul(h ^ h >>> 13, 1274126177); return ((h ^ h >>> 16) >>> 0) / 4294967296; }
+  function reset(g = ctx) { g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = "source-over"; g.filter = "none"; g.textAlign = "left"; g.textBaseline = "alphabetic"; g.lineCap = "butt"; g.lineJoin = "miter"; g.setLineDash([]); g.shadowColor = "transparent"; g.shadowBlur = 0; g.shadowOffsetX = 0; g.shadowOffsetY = 0; g.letterSpacing = "0px"; }
+  function font(g, size, weight = 600, family = SANS) { g.font = `${weight} ${size}px ${family}`; }
+  function fit(g, value, max, size, min = 18, weight = 700, family = SANS) { let s = size; font(g, s, weight, family); while (s > min && g.measureText(value).width > max) { s -= 1; font(g, s, weight, family); } return s; }
+  function round(g, x, y, w, h, r) { g.beginPath(); g.roundRect(x, y, w, h, r); }
+  function hex(h) { const n = parseInt(h.slice(1), 16); return [n >> 16, n >> 8 & 255, n & 255]; }
+  function rgba(h, a) { return `rgba(${hex(h).join(",")},${a})`; }
+  function tint(h, q = .28) { const a = hex(h), b = hex(C.paper); return `rgb(${a.map((v, i) => Math.round(mix(b[i], v, q))).join(",")})`; }
+  function length(points) { let n = 0; for (let i = 1; i < points.length; i++) n += Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]); return n; }
+  function pointAt(points, progress) {
+    let target = length(points) * clamp(progress);
+    for (let i = 1; i < points.length; i++) { const a = points[i - 1], b = points[i], d = Math.hypot(b[0] - a[0], b[1] - a[1]); if (target <= d || i === points.length - 1) { const q = clamp(target / Math.max(.0001, d)); return { x: mix(a[0], b[0], q), y: mix(a[1], b[1], q), dx: (b[0] - a[0]) / d, dy: (b[1] - a[1]) / d }; } target -= d; }
+  }
+  function partial(points, progress) {
+    if (progress <= 0) return []; let target = length(points) * clamp(progress); const outPts = [points[0]];
+    for (let i = 1; i < points.length; i++) { const a = points[i - 1], b = points[i], d = Math.hypot(b[0] - a[0], b[1] - a[1]); if (target >= d) { outPts.push(b); target -= d; } else { const q = clamp(target / Math.max(.0001, d)); outPts.push([mix(a[0], b[0], q), mix(a[1], b[1], q)]); break; } }
+    return outPts;
+  }
+  function trace(points) { if (!points || points.length < 2) return; ctx.beginPath(); ctx.moveTo(...points[0]); for (let i = 1; i < points.length - 1; i++) { const a = points[i - 1], b = points[i], c = points[i + 1], r = Math.min(65, Math.hypot(b[0] - a[0], b[1] - a[1]) / 2, Math.hypot(c[0] - b[0], c[1] - b[1]) / 2); ctx.arcTo(...b, ...c, r); } ctx.lineTo(...points[points.length - 1]); }
+  function strokeRoute(points, color, width, dash = null) { if (!points || points.length < 2) return; ctx.save(); trace(points); ctx.strokeStyle = color; ctx.lineWidth = width; ctx.lineCap = "round"; ctx.lineJoin = "round"; if (dash) ctx.setLineDash(dash); ctx.stroke(); ctx.restore(); }
+  const scenes = [];
+  { let cursor = 0; for (const s of cfg.scenes) { const start = Number.isFinite(s.start) ? s.start : cursor, end = Number.isFinite(s.end) ? s.end : start + s.duration; scenes.push({ ...s, start, end, duration: end - start }); cursor = end; } }
+  function sceneAt(t) { let i = scenes.findIndex((s, k) => t >= s.start && (t < s.end || k === scenes.length - 1)); if (i < 0) i = t < scenes[0].start ? 0 : scenes.length - 1; const scene = scenes[i]; return { scene, index: i, local: clamp(t - scene.start, 0, scene.duration) }; }
+  function routeProgress(route, t) {
+    const s = scenes[route.scene]; if (!s || t < s.start) return 0; if (t >= s.end) return 1;
+    return smooth((t - s.start - .25) / Math.max(.001, s.duration - .65));
+  }
+  function cameraAt(index, local) {
+    const s = scenes[index], q = smooth(local / s.duration), target = s.camera.from.map((v, k) => mix(v, s.camera.to[k], q));
+    if (index > 0 && local < .68) { const p = scenes[index - 1].camera.to, e = smooth(local / .68); for (let k = 0; k < 3; k++) target[k] = mix(p[k], target[k], e); target[2] *= 1 - .06 * Math.sin(e * Math.PI); }
+    return { x: target[0], y: target[1], z: target[2] };
+  }
+  function drawPaper(cam) {
+    activeCamera = cam; labelBoxes.length = 0;
+    ctx.fillStyle = C.paper; ctx.fillRect(0, 0, W, H); ctx.save(); ctx.translate(540, 880); ctx.scale(cam.z, cam.z); ctx.translate(-cam.x, -cam.y);
+    const x0 = cam.x - 650 / cam.z, x1 = cam.x + 650 / cam.z, y0 = cam.y - 1000 / cam.z, y1 = cam.y + 1000 / cam.z;
+    ctx.lineWidth = 1 / cam.z;
+    for (let x = Math.floor(x0 / 80) * 80; x < x1; x += 80) { ctx.strokeStyle = x % 400 === 0 ? rgba(C.ink, .08) : rgba(C.ink, .035); ctx.beginPath(); ctx.moveTo(x, y0); ctx.lineTo(x, y1); ctx.stroke(); }
+    for (let y = Math.floor(y0 / 80) * 80; y < y1; y += 80) { ctx.strokeStyle = y % 400 === 0 ? rgba(C.ink, .08) : rgba(C.ink, .035); ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x1, y); ctx.stroke(); }
+    const river = [[-800, 720], [-400, 720], [-160, 900], [500, 900], [820, 690], [1600, 690]]; strokeRoute(river, C.river, 150); strokeRoute(river, "#dfe8e6", 112);
+    for (let i = 0; i < 80; i++) { const x = x0 + hash(i, cfg.seed) * (x1 - x0), y = y0 + hash(i, cfg.seed + 1) * (y1 - y0); ctx.fillStyle = "rgba(40,35,25,.055)"; ctx.fillRect(x, y, 1.5 / cam.z, 1.5 / cam.z); }
+  }
+  function placeLabel(x, y, w, h) {
+    const cam = activeCamera, minX = cam.x + (70 - 540) / cam.z, maxX = cam.x + (1010 - 540) / cam.z - w;
+    const minY = cam.y + (330 - 880) / cam.z, maxY = cam.y + (1430 - 880) / cam.z - h;
+    const candidates = [[x, y], [x, y + 125], [x, y - 125], [x - 235, y], [x + 235, y]];
+    for (let i = 0; i < 8; i++) candidates.push([x, minY + i * (h + 16)]);
+    let chosen = null;
+    for (const candidate of candidates) {
+      const r = { x: clamp(candidate[0], minX, maxX), y: clamp(candidate[1], minY, maxY), w, h };
+      if (!labelBoxes.some(b => r.x < b.x + b.w + 14 && r.x + r.w + 14 > b.x && r.y < b.y + b.h + 14 && r.y + r.h + 14 > b.y)) { chosen = r; break; }
+    }
+    if (!chosen) chosen = { x: clamp(x, minX, maxX), y: clamp(y, minY, maxY), w, h };
+    labelBoxes.push(chosen); return chosen;
+  }
+  function drawStation(route, stop, progress, index) {
+    const p = pointAt(route.points, stop.progress), reached = progress >= stop.progress - .0001, activeScene = scenes[route.scene];
+    ctx.save(); ctx.translate(p.x, p.y); ctx.fillStyle = reached ? C.white : C.paper; ctx.strokeStyle = reached ? C.ink : tint(route.color, .35); ctx.lineWidth = reached ? 7 : 5; ctx.beginPath(); ctx.arc(0, 0, stop.milestone ? 20 : 16, 0, TAU); ctx.fill(); ctx.stroke(); if (reached) { ctx.fillStyle = route.color; ctx.beginPath(); ctx.arc(0, 0, 6, 0, TAU); ctx.fill(); } ctx.restore();
+    if (reached && stop.milestone && activeScene) { const at = activeScene.start + .25 + stop.progress * (activeScene.duration - .65), q = lin((activeScene.start + (progress * (activeScene.duration - .65)) + .25), at, .7); if (q > 0 && q < 1) { ctx.strokeStyle = rgba(route.color, .65 * (1 - q)); ctx.lineWidth = 6; ctx.beginPath(); ctx.arc(p.x, p.y, 25 + 80 * out(q), 0, TAU); ctx.stroke(); } }
+    const screenX = 540 + (p.x - activeCamera.x) * activeCamera.z, screenY = 880 + (p.y - activeCamera.y) * activeCamera.z;
+    if (screenX < -100 || screenX > W + 100 || screenY < -100 || screenY > 1690) return;
+    const label = placeLabel(p.x + stop.offset[0], p.y + stop.offset[1], 218, 96), x = label.x, y = label.y;
+    if (Math.hypot(x - p.x, y - p.y) > 65) { ctx.save(); ctx.strokeStyle = rgba(route.color, .38); ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(clamp(p.x, x, x + 218), clamp(p.y, y, y + 96)); ctx.stroke(); ctx.restore(); }
+    ctx.save(); ctx.globalAlpha = reached ? 1 : .42; round(ctx, x, y, 218, 96, 12); ctx.fillStyle = reached ? C.panel : tint(route.color, .18); ctx.fill(); if (reached) { ctx.fillStyle = route.color; ctx.fillRect(x, y, 7, 96); }
+    fit(ctx, stop.label, 184, 22, 15, 800); ctx.fillStyle = reached ? C.white : C.muted; ctx.fillText(stop.label, x + 18, y + 32);
+    font(ctx, 29, 800, MONO); ctx.fillStyle = reached ? C.white : C.muted; ctx.fillText(String(Math.round(stop.value * (reached ? 1 : 0))), x + 18, y + 75); font(ctx, 17, 500); ctx.fillText(stop.unit, x + 75, y + 73); ctx.restore();
+  }
+  function drawTrain(route, progress) {
+    if (progress <= .002) return; const p = pointAt(route.points, progress); ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(Math.atan2(p.dy, p.dx)); ctx.shadowColor = "rgba(0,0,0,.3)"; ctx.shadowBlur = 12; ctx.shadowOffsetY = 5; round(ctx, -38, -23, 76, 46, 20); ctx.fillStyle = C.white; ctx.fill(); ctx.shadowColor = "transparent"; round(ctx, -30, -16, 60, 32, 14); ctx.fillStyle = route.color; ctx.fill(); ctx.fillStyle = C.white; ctx.fillRect(5, -11, 15, 22); ctx.restore();
+  }
+  function drawRoutes(t) {
+    cfg.routes.forEach(route => strokeRoute(route.points, tint(route.color, .24), 28));
+    cfg.routes.forEach(route => { const p = routeProgress(route, t); strokeRoute(partial(route.points, p), route.color, 28); });
+    const hubs = new Map(); cfg.routes.forEach(route => route.points.forEach(p => { const key = p.join(","); hubs.set(key, (hubs.get(key) || 0) + 1); }));
+    hubs.forEach((count, key) => { if (count < 2) return; const [x, y] = key.split(",").map(Number); ctx.fillStyle = C.white; ctx.strokeStyle = C.ink; ctx.lineWidth = 8; ctx.beginPath(); ctx.arc(x, y, 26, 0, TAU); ctx.fill(); ctx.stroke(); });
+    cfg.routes.forEach((route, ri) => { const progress = routeProgress(route, t); route.stops.forEach((stop, i) => drawStation(route, stop, progress, ri * 10 + i)); drawTrain(route, progress); });
+  }
+  function drawRouteTags() {
+    cfg.routes.forEach(route => {
+      const p = pointAt(route.points, route.labelAt ?? .035), offset = route.labelOffset || [-30, -60];
+      const label = placeLabel(p.x + offset[0], p.y + offset[1], 190, 42), x = label.x, y = label.y;
+      ctx.save(); ctx.strokeStyle = rgba(route.color, .45); ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(clamp(p.x, x, x + 190), clamp(p.y, y, y + 42)); ctx.stroke(); ctx.restore();
+      round(ctx, x, y, 190, 42, 21); ctx.fillStyle = route.color; ctx.fill(); fit(ctx, route.name, 164, 17, 12, 800); ctx.fillStyle = C.white; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(route.name, x + 95, y + 22);
+    }); ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+  }
+  function drawHeader(scene, index) {
+    font(ctx, 20, 800, MONO); ctx.fillStyle = C.muted; ctx.fillText(T.network, 58, 164); fit(ctx, scene.title, 960, 48, 29, 900); ctx.fillStyle = C.ink; ctx.fillText(scene.title, 58, 225);
+    cfg.routes.forEach((route, i) => { const x = 58 + i * 318, active = route.id === scene.route; round(ctx, x, 256, 294, 46, 23); ctx.fillStyle = active ? route.color : tint(route.color, .18); ctx.fill(); fit(ctx, route.name, 264, 18, 13, 800); ctx.fillStyle = active ? C.white : C.muted; ctx.textAlign = "center"; ctx.fillText(route.name, x + 147, 286); }); ctx.textAlign = "left";
+  }
+  function drawDisplay(scene, local) {
+    const route = cfg.routes.find(r => r.id === scene.route), p = routeProgress(route, clamp(scene.start + local, 0, cfg.duration)); let stop = route.stops[0]; route.stops.forEach(s => { if (p >= s.progress) stop = s; });
+    ctx.save(); round(ctx, 56, 1480, 968, 208, 25); ctx.fillStyle = C.panel; ctx.fill(); ctx.fillStyle = route.color; ctx.fillRect(56, 1480, 10, 208);
+    font(ctx, 20, 800, MONO); ctx.fillStyle = C.amber; ctx.fillText(T.next, 92, 1525); fit(ctx, `${stop.label} • ${stop.value} ${stop.unit}`, 560, 28, 19, 700); ctx.fillStyle = C.white; ctx.textAlign = "right"; ctx.fillText(`${stop.label} • ${stop.value} ${stop.unit}`, 988, 1525); ctx.textAlign = "left";
+    fit(ctx, scene.subtitle, 870, 38, 25, 700); ctx.fillStyle = C.white; ctx.fillText(scene.subtitle, 92, 1590);
+    ctx.fillStyle = "rgba(255,255,255,.15)"; ctx.fillRect(92, 1636, 860, 5); ctx.fillStyle = route.color; ctx.fillRect(92, 1636, 860 * p, 5); ctx.fillStyle = C.white; ctx.beginPath(); ctx.arc(92 + 860 * p, 1638, 8, 0, TAU); ctx.fill(); ctx.restore();
+  }
+  function drawBrand() {
+    const brand = cfg.brand; ctx.save(); font(ctx, 27, 700); const tw = ctx.measureText(brand.text).width, w = tw + 98, x = W - 56 - w; round(ctx, x, 40, w, 74, 18); ctx.fillStyle = "rgba(255,255,255,.94)"; ctx.fill(); ctx.strokeStyle = "rgba(20,25,28,.15)"; ctx.stroke();
+    if (logoImage) { const s = Math.min(48 / logoImage.naturalWidth, 48 / logoImage.naturalHeight); ctx.drawImage(logoImage, x + 16 + (48 - logoImage.naturalWidth * s) / 2, 53 + (48 - logoImage.naturalHeight * s) / 2, logoImage.naturalWidth * s, logoImage.naturalHeight * s); }
+    else { round(ctx, x + 16, 53, 48, 48, 23); ctx.fillStyle = C.ink; ctx.fill(); font(ctx, 25, 800); ctx.fillStyle = C.white; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(brand.mark || "A", x + 40, 78); }
+    font(ctx, 27, 700); ctx.fillStyle = C.ink; ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.fillText(brand.text, x + 76, 78); ctx.restore();
+  }
+  function drawDisclaimer() { ctx.save(); round(ctx, 90, 1768, 900, 74, 18); ctx.fillStyle = "rgba(20,23,25,.86)"; ctx.fill(); fit(ctx, cfg.disclaimer, 840, 21, 15, 600); ctx.fillStyle = C.white; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(cfg.disclaimer, W / 2, 1806); ctx.restore(); }
+  function draw(t) { reset(); const { scene, index, local } = sceneAt(t), cam = cameraAt(index, local); drawPaper(cam); drawRoutes(t); drawRouteTags(); ctx.restore(); drawHeader(scene, index); drawDisplay(scene, local); drawBrand(); drawDisclaimer(); reset(); }
+  function loadLogo() { const src = cfg.brand && cfg.brand.logo; if (!src) return Promise.resolve(null); if (/^(?:[a-z][a-z\d+.-]*:|\/|\\)/i.test(src)) return Promise.reject(new Error("brand.logo must be a local relative path")); return new Promise((resolve, reject) => { const img = new Image(); img.onload = () => resolve(img); img.onerror = () => reject(new Error("Unable to load brand.logo: " + src)); img.src = src; }); }
+  const ready = (async () => { const sample = JSON.stringify(cfg) + "AuraMate 灵伴"; await Promise.all([document.fonts.load('900 48px "PingFang SC"', sample), document.fonts.load('800 28px Menlo', sample)]); await document.fonts.ready; logoImage = await loadLogo(); cfg.routes.forEach(route => { route.totalLength = length(route.points); }); draw(0); })();
+  window.STYLE = { width: W, height: H, outputWidth: 1080, outputHeight: 1920, duration: cfg.duration, ready, render: async t => { await ready; const n = Number(t); draw(clamp(Number.isFinite(n) ? n : 0, 0, cfg.duration)); } };
+})();
+</script>
+</body>
+</html>

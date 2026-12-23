@@ -581,7 +581,7 @@ content[目标宽 × (目标高 - 壳高)]   裁切后 scale 上去
 
 ```bash
 /usr/bin/python3 lib/make-brand-assets.py --url auramate.com.cn \
-    --brand "✦ AuraMate 灵伴" --logo assets/auramate-logo-official.png \
+    --brand "✦ AuraMate 灵伴" --logo assets/official-logo.jpg \
     --pill-rgb 14,11,19 --out assets/
 ```
 

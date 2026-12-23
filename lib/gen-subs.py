@@ -19,6 +19,7 @@
 homebrew 的 python3 通常没装 PIL。
 """
 import argparse, hashlib, json, os, re, subprocess, sys
+from timeline import build_timeline
 
 AP = argparse.ArgumentParser()
 AP.add_argument('--project', required=True)
@@ -145,32 +146,28 @@ clips_path = os.path.join(P, 'clips.json')
 raw_clips = open(clips_path, 'rb').read()
 clips = json.loads(raw_clips)
 clips_sha256 = hashlib.sha256(raw_clips).hexdigest()
+timeline_data = build_timeline(clips_path, AUD, A.gap, 30)
+timings = {scene['name']: scene for scene in timeline_data['scenes']}
 man_path = os.path.join(OUT, 'manifest.tsv')
 man = open(man_path, 'w')
 events = []          # for --emit-ass
 records = []         # manifest.json：audit 逐 clip 核对完整文本，不靠估算行数
-audio_hashes = {}    # 绑定本次字幕时间轴实际使用的每段音频
 idx = 0
-acc = 0.0
 
 for c in clips:
     name = c['name']
-    apath = os.path.join(AUD, f'{name}.mp3')
-    if not os.path.exists(apath):
-        sys.exit(f'缺配音: {apath}')
-    audio_hashes[name] = hashlib.sha256(open(apath, 'rb').read()).hexdigest()
-    D = dur(apath)
+    timing = timings[name]
     if name in SKIP:
-        acc += D + A.gap
         continue
     lines = split_lines(c['text'])
     tot = sum(len(l) for l in lines) or 1
-    s = acc
+    D = timing['speechDuration']
+    s = timing['speechStart']
     for i, l in enumerate(lines):
         seg = D * len(l) / tot
         if _w(l) > LIMIT_PX:
             print(f'  ⚠ {name} 第{i+1}行超宽 {_w(l):.0f}px > {LIMIT_PX:.0f}px：{l}')
-        end = acc + D if i == len(lines) - 1 else s + seg
+        end = timing['speechEnd'] if i == len(lines) - 1 else s + seg
         fn = os.path.join(OUT, f's{idx:03d}.png')
         render(l, fn)
         man.write(f'{fn}\t{s:.3f}\t{end:.3f}\n')
@@ -178,7 +175,6 @@ for c in clips:
         records.append({'clip': name, 'text': l, 'start': round(s, 3), 'end': round(end, 3), 'png': fn})
         s += seg
         idx += 1
-    acc += D + A.gap
 
 man.close()
 with open(os.path.join(OUT, 'manifest.json'), 'w', encoding='utf-8') as f:
@@ -186,11 +182,15 @@ with open(os.path.join(OUT, 'manifest.json'), 'w', encoding='utf-8') as f:
         'version': 2,
         'clips_sha256': clips_sha256,
         'gap': A.gap,
-        'audio': audio_hashes,
+        'fps': timeline_data['fps'],
+        'frames': timeline_data['frames'],
+        'duration': timeline_data['duration'],
+        'y': A.y,
+        'audio': timeline_data['audio'],
         'skipped': sorted(SKIP),
         'events': records,
     }, f, ensure_ascii=False, indent=2)
-print(f'rendered {idx} sub lines -> {man_path}  (末尾 {acc:.2f}s)')
+print(f'rendered {idx} sub lines -> {man_path}  (末尾 {timeline_data["duration"]:.2f}s)')
 
 if A.emit_ass:
     def ts(t):

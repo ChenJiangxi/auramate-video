@@ -31,12 +31,16 @@ lib/audit-video.sh --project <工程目录> --video <成片.mp4> --target 40-60
 | ② 合规 | 封建迷信红线，**有 BLOCK 直接失败** | `check-compliance.py` |
 | ②b 词表+OCR | 平台硬违禁词 / 灰名单 / 片内网址 / 完整生辰，**四个面各扫一遍**（不在 audit 里，单跑） | `redline-scan.sh` |
 | ③ 配音 | 每句非空 / 时长合理 / 不是静音 / 语速 / 当前 clips 音频指纹 / `.placeholder` 硬失败 | `verify-audio.sh --require-fingerprint` |
+| ③b 视觉模板 | `style-build.json` 的 clips／配置／模板源码／音频与无声母版指纹、shots 时间轴 | 内置 |
 | ④ 分镜 | `shots.tsv` 覆盖每一拍；素材存在且**够长** | 内置 |
 | ④b 镜头 | 整片镜头不是同一条路线（起手/方向/推拉/有没有真的动） | `check-motion.py` |
 | ⑤ 画面构成 | 卡片 / 真实切片 / 产品录屏 各占多少时长 | 内置 |
 | ⑥ 字幕 | v2 manifest 绑定 clips／音频／GAP，覆盖非 `visible-text` 拍；实际 TSV 逐行一致 | 内置 |
-| ⑦ 成片 | 画幅 / 帧率 / 音轨 / faststart / 时长区间 | `verify-output.sh` |
+| ⑦ 成片与交付指纹 | 画幅 / 帧率 / 音轨 / faststart / 时长区间 + `<成片>.delivery.json` 绑定实际输出、烧录清单、clips、音频与样式构建 | `verify-output.sh` + 内置 |
 | ⑧ 交付提示 | 文件名版本号、同目录封面／文案；故事板和 zip 由交付流程另验 | 内置 |
+
+`visual-styles` 渲染器只输出无声视觉母版，`build-vertical.sh` 仍是唯一真实音频合成入口。
+`burn-subs.sh` 每次输出 `<成片>.delivery.json`，没有它或指纹不匹配的真实交付会失败。
 
 真实工程默认强制 production gate、当前音频指纹和 `.placeholder` 硬失败。
 只有仓库内明确合成的 fixture 才加 `--fixture`，它会跳过内容审批与真实音频指纹，不能作为真实交付凭证。

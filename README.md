@@ -239,7 +239,7 @@ CSS 字号一个像素没变。**裁切是取景手段，不是放大手段。**
 | **做一条抖音竖版片** | `skills/video-master/` → `skills/lingban-video-director/` → `skills/topic-and-script/` → `docs/visual-style-playbook.md` → `skills/vertical-shortform/` |
 | **只是想先跑通看看** | 上面「卡模板长什么样」那段命令 → `references/zero-context-walkthrough.md`（合成 fixture 仅演示管线） |
 | **想选题 / 写口播稿** | `skills/lingban-video-director/`（类型、完整稿、审批与检查）→ `skills/topic-and-script/`（角度库 + 表达技巧 + 语速 + 人味儿） |
-| **选择画面风格** | `skills/visual-styles/`（4 套可执行模板 + 40 种机器目录）→ `docs/visual-style-playbook.md`（完整选型与制作规则） |
+| **选择画面风格** | `skills/visual-styles/`（13 套纯代码模板 + 18 套素材接口 + 9 种真实 footage 待补）→ `docs/visual-style-playbook.md`（完整选型与制作规则） |
 | **确认这题材能不能做** | `skills/compliance-redlines/`（先过这关，再谈别的） |
 | **扒外部真实素材** | `skills/lingban-video-director/`（原创片先获批）→ `skills/real-clip-mashup/` → `lib/fetch-clip.sh` → `lib/fit-vertical.sh` |
 | **录自家产品界面** | `skills/lingban-video-director/`（原创片先获批）→ `skills/product-demo/` → `lib/rec-frames.js`（高像素 + 光标 + 动作表 + 强调；16:9 加 `--desktop`）→ `lib/check-rhythm.py`（**录完先量节奏**）→ `lib/motion.sh`（推拉）→ `lib/wrap-chrome.sh`（仅平台明确允许 URL 时） |
@@ -263,7 +263,7 @@ CSS 字号一个像素没变。**裁切是取景手段，不是放大手段。**
 |---|---|
 | `skills/video-master/` | **总纲**。合规红线 + 硬规矩 + 选题路由 + 8 阶段管线 + 验收清单。**先读这个。** |
 | `skills/lingban-video-director/` | **写稿与审批工作流**。类型判断、完整 `script.md`、`clips.json` 草案、封面首句检查、单篇双指纹／系列授权、配音前硬检查 |
-| `skills/visual-styles/` | **可执行画面模板**。木版年画、极简黑白、赛事转播、像素对战；配置驱动 + 统一静帧／MP4 渲染 + 40 种实现状态目录 |
+| `skills/visual-styles/` | **画面模板与素材接口**。13 套纯代码模板、18 套素材驱动模板、9 种真实 footage 待补；配置生成、统一时间轴、无声母版与交付指纹 |
 | `docs/visual-style-playbook.md` | **画面风格手册**。精选 40 种、七类题材路由、已验证做法、品牌与全尺寸画面检查 |
 | `skills/mingli-content/` | **命理内容总纲**。泛话题四层结构、价值观内核、标题句式库与命理画面语言。 |
 | `skills/compliance-redlines/` | **合规红线**。命理/玄学题材的违规边界、词表、安全表达框架。优先级最高 |
@@ -279,6 +279,7 @@ CSS 字号一个像素没变。**裁切是取景手段，不是放大手段。**
 | `skills/delivery/` | 交付：唯一文件名 + zip + 故事板图 + faststart |
 | `skills/ffmpeg-cookbook/` | ffmpeg 配方库：竖版化、zoompan、concat、**转场（不动时间轴的推导）**、mux、探测 |
 | `lib/` | 可直接跑的脚本（扒素材 / 竖版化 / build / 配音 / 字幕 / 封面 / 合规 / 审计 / 交付） |
+| `assets/brand/` | 官方 AuraMate logo 原资产，供模板和真实工程复制使用 |
 | `references/` | 长文参考：零 context 走查、B 站横版长视频、平台文案模板、**同赛道爆款拆解** |
 | `examples/` | 两个可跑样例（`hello-vertical` 最小链路 / `demo-vertical` 卡模板预览），都不需要 API key |
 | `tests/validate.sh` | 自检：一致性、frontmatter、死链、4 个 linter、转场时间轴、光标与动作表、强调层、端到端渲染、零 key 冒烟 |
@@ -286,7 +287,7 @@ CSS 字号一个像素没变。**裁切是取景手段，不是放大手段。**
 | `setup.sh` | 装依赖并按**能力**汇报（剪辑 / 字幕 / 配音 / 录屏 / 扒素材 各自行不行） |
 | `install.sh` | 接到 agent 上：`claude`（.claude/skills）/ `codex`（AGENTS.md）/ `bundle`（单文件） |
 | `templates/AGENTS.md.tpl` | 给 Codex 用的 AGENTS.md 模板（路由 + 硬规矩摘要 + 命令速查） |
-| `SECRETS-CHECKLIST.md` | **需要人类通过 prompt 传入的密钥清单**（repo 内只有占位符，无真值） |
+| `SECRETS-CHECKLIST.md` | **凭据注入清单**（repo 内只有占位符，无真值；高敏凭据不在聊天明文传递） |
 
 ---
 
@@ -326,9 +327,10 @@ CSS 字号一个像素没变。**裁切是取景手段，不是放大手段。**
 **当前未验证的有三类：**
 1. 克隆音（`voice_id` 私有）没测过，只实测过三个系统音色的语速。
 2. 2026-12-22 新接入的完整稿审批、音频与字幕指纹、fixture／原声审计分支与 logo 合成，已完成静态集成审查，
-   但尚未跑这个版本的全量验证或真实 TTS；不能把下面的历史验证记录当作这些新改动的验收。
-3. `skills/visual-styles/` 四套模板已各渲染静帧和短 MP4，并通过 ffprobe；另外检查了特殊字符路径与长中文换行。
-   真实工程接线、完整时间轴和官方 logo 资产接入尚未做当前仓库内验证。
+   并通过合成 fixture 的 build → 字幕 → 烧录 → 审计主流程；但尚未跑这个版本的全量验证或真实 TTS，
+   不能把下面的历史验证记录当作这些新改动的验收。
+3. 原有4套模板已各渲染静帧和短 MP4，并通过 ffprobe；另外检查了特殊字符路径、长中文换行和官方 logo 接入。
+   13套纯代码 + 18套素材接口共31套配置均已构建检查，未发现 `NaN`、`undefined` 或空事件时间；新增模板已做部分预览，尚未逐套渲染验收。真实工程的 style-build 接线、完整时间轴和真实用户审批流程仍未验证。
 
 拿到能用的 `voice_id` 之后，量完把值回填进 `skills/topic-and-script/` 的语速表。
 

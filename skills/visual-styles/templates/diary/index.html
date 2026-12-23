@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=1080, initial-scale=1">
+  <title>Diary procedural visual template</title>
+  <style>
+    html, body { margin: 0; width: 1080px; height: 1920px; overflow: hidden; background: #1b110d; }
+    canvas { display: block; width: 1080px; height: 1920px; }
+  </style>
+</head>
+<body>
+<canvas id="stage" width="1080" height="1920" aria-label="Procedural diary frame"></canvas>
+<script src="./config.js"></script>
+<script>
+(() => {
+  "use strict";
+  const cfg = window.STYLE_CONFIG;
+  if (!cfg) throw new Error("STYLE_CONFIG is required");
+  const C = cfg.colors, W = 1080, H = 1920, TAU = Math.PI * 2;
+  const HAND = '"Kaiti SC", "STKaiti", "KaiTi", cursive';
+  const SANS = '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif';
+  const SERIF = '"Songti SC", "STSong", Georgia, serif';
+  const canvas = document.getElementById("stage"), ctx = canvas.getContext("2d");
+  const desk = document.createElement("canvas"), paper = document.createElement("canvas");
+  desk.width = paper.width = W; desk.height = paper.height = H;
+  let logoImage = null;
+  const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+  const mix = (a, b, q) => a + (b - a) * q;
+  const lin = (t, a, d) => clamp((t - a) / Math.max(.0001, d));
+  const smooth = q => { q = clamp(q); return q * q * (3 - 2 * q); };
+  const out = q => 1 - Math.pow(1 - clamp(q), 3);
+  function rng(seed) {
+    let s = seed | 0;
+    return () => { s = s + 0x6D2B79F5 | 0; let n = Math.imul(s ^ s >>> 15, 1 | s); n = n + Math.imul(n ^ n >>> 7, 61 | n) ^ n; return ((n ^ n >>> 14) >>> 0) / 4294967296; };
+  }
+  function hash(i, j = 0) {
+    let h = Math.imul(i | 0, 374761393) + Math.imul(j | 0, 668265263) | 0;
+    h = Math.imul(h ^ h >>> 13, 1274126177);
+    return ((h ^ h >>> 16) >>> 0) / 4294967296;
+  }
+  function reset(g = ctx) {
+    g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = "source-over";
+    g.filter = "none"; g.textAlign = "left"; g.textBaseline = "alphabetic"; g.lineCap = "butt";
+    g.lineJoin = "miter"; g.setLineDash([]); g.shadowColor = "transparent"; g.shadowBlur = 0;
+    g.shadowOffsetX = 0; g.shadowOffsetY = 0; g.letterSpacing = "0px";
+  }
+  function font(g, size, weight = 400, family = HAND) { g.font = `${weight} ${size}px ${family}`; }
+  function fitted(g, value, maxWidth, size, min = 23, weight = 400, family = HAND) {
+    let s = size; font(g, s, weight, family);
+    while (s > min && g.measureText(value).width > maxWidth) { s -= 1; font(g, s, weight, family); }
+    return s;
+  }
+  function round(g, x, y, w, h, r) { g.beginPath(); g.roundRect(x, y, w, h, r); }
+  function buildTextures() {
+    const d = desk.getContext("2d"), R = rng(cfg.seed);
+    reset(d); const grad = d.createLinearGradient(0, 0, W, H);
+    grad.addColorStop(0, C.deskLight); grad.addColorStop(.5, C.desk); grad.addColorStop(1, "#180e0b");
+    d.fillStyle = grad; d.fillRect(0, 0, W, H);
+    for (let i = 0; i < 230; i++) {
+      const y = R() * H, amp = 3 + R() * 16, phase = R() * TAU;
+      d.strokeStyle = R() < .65 ? `rgba(25,10,4,${.06 + R() * .16})` : `rgba(235,170,110,${.025 + R() * .07})`;
+      d.lineWidth = .7 + R() * 3; d.beginPath();
+      for (let x = -20; x <= W + 20; x += 18) { const yy = y + Math.sin(x * .012 + phase) * amp + Math.sin(x * .039 + phase) * 2; x < 0 ? d.moveTo(x, yy) : d.lineTo(x, yy); }
+      d.stroke();
+    }
+    const p = paper.getContext("2d"), P = rng(cfg.seed + 19); reset(p);
+    p.fillStyle = C.paper; p.fillRect(0, 0, W, H);
+    for (let i = 0; i < 12500; i++) { const a = .015 + P() * .035; p.fillStyle = `rgba(95,70,40,${a})`; p.fillRect(P() * W, P() * H, .5 + P() * 1.7, .5 + P() * 1.7); }
+    p.lineCap = "round";
+    for (let i = 0; i < 700; i++) {
+      const x = P() * W, y = P() * H, a = P() * TAU, l = 5 + P() * 22;
+      p.strokeStyle = `rgba(110,85,55,${.025 + P() * .06})`; p.lineWidth = .5 + P();
+      p.beginPath(); p.moveTo(x, y); p.quadraticCurveTo(x + Math.cos(a) * l / 2 + 2, y + Math.sin(a) * l / 2, x + Math.cos(a) * l, y + Math.sin(a) * l); p.stroke();
+    }
+  }
+  const scenes = [];
+  { let cursor = 0; for (const s of cfg.scenes) { const start = Number.isFinite(s.start) ? s.start : cursor; const end = Number.isFinite(s.end) ? s.end : start + s.duration; scenes.push({ ...s, start, end, duration: end - start }); cursor = end; } }
+  function sceneAt(t) {
+    let i = scenes.findIndex((s, k) => t >= s.start && (t < s.end || k === scenes.length - 1));
+    if (i < 0) i = t < scenes[0].start ? 0 : scenes.length - 1;
+    const scene = scenes[i]; return { scene, index: i, local: clamp(t - scene.start, 0, scene.duration) };
+  }
+  function drawBookBase(scene) {
+    ctx.save(); ctx.shadowColor = "rgba(0,0,0,.65)"; ctx.shadowBlur = 45; ctx.shadowOffsetY = 28;
+    round(ctx, 74, 278, 932, 1235, 25); ctx.fillStyle = C.cover; ctx.fill(); ctx.restore();
+    for (let i = 7; i > 0; i--) { ctx.fillStyle = i % 2 ? C.paperEdge : "#ded2ba"; round(ctx, 91 - i, 296 + i * .7, 449 + i, 1185, 7); ctx.fill(); round(ctx, 540, 296 + i * .7, 449 + i, 1185, 7); ctx.fill(); }
+    ctx.save(); round(ctx, 100, 300, 880, 1170, 5); ctx.clip(); ctx.drawImage(paper, 100, 300, 880, 1170, 100, 300, 880, 1170); ctx.restore();
+    ctx.save(); ctx.strokeStyle = C.rule; ctx.globalAlpha = .42; ctx.lineWidth = 1.4;
+    for (let y = 590; y < 1370; y += 108) { ctx.beginPath(); ctx.moveTo(590, y); ctx.lineTo(938, y); ctx.stroke(); }
+    ctx.restore();
+    let g = ctx.createLinearGradient(505, 0, 580, 0); g.addColorStop(0, "rgba(55,35,20,0)"); g.addColorStop(.45, "rgba(55,35,20,.28)"); g.addColorStop(.55, "rgba(255,250,235,.18)"); g.addColorStop(1, "rgba(55,35,20,0)"); ctx.fillStyle = g; ctx.fillRect(505, 300, 75, 1170);
+    ctx.fillStyle = C.ribbon; ctx.beginPath(); ctx.moveTo(530, 260); ctx.lineTo(550, 260); ctx.lineTo(578, 460); ctx.lineTo(557, 442); ctx.lineTo(540, 470); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = C.accent; ctx.globalAlpha = .75; ctx.fillRect(132, 345, 7, 85); ctx.globalAlpha = 1;
+    font(ctx, 23, 700, SANS); ctx.fillStyle = C.accent; ctx.fillText(scene.date, 157, 374);
+    fitted(ctx, scene.title, 330, 47, 29, 700, SERIF); ctx.fillStyle = C.ink;
+    function wrapDiaryText(value, maxWidth) {
+      const lines = []; let line = '';
+      for (const word of String(value).split(/\s+/)) {
+        if (!word) continue;
+        if (ctx.measureText(word).width > maxWidth) {
+          if (line) { lines.push(line); line = ''; }
+          let part = '';
+          for (const char of word) {
+            const next = part + char;
+            if (part && ctx.measureText(next).width > maxWidth) { lines.push(part); part = char; } else part = next;
+          }
+          line = part;
+          continue;
+        }
+        const next = line ? `${line} ${word}` : word;
+        if (line && ctx.measureText(next).width > maxWidth) { lines.push(line); line = word; } else line = next;
+      }
+      if (line) lines.push(line);
+      return lines.length ? lines : [''];
+    }
+    const titleLines = wrapDiaryText(scene.title, 330);
+    let y = 455;
+    titleLines.forEach((line, index) => ctx.fillText(line, 150, y + index * 59, 330));
+    y += (titleLines.length - 1) * 59;
+    font(ctx, 25, 400, HAND); ctx.fillStyle = "rgba(38,61,99,.66)";
+    const noteLines = wrapDiaryText(scene.note, 310);
+    noteLines.forEach((line, index) => ctx.fillText(line, 150, y + 105 + index * 39, 310));
+    drawLeaf(250, 1070, 1.1);
+    font(ctx, 19, 400, SANS); ctx.fillStyle = "rgba(38,61,99,.45)"; ctx.fillText("FIELD NOTES", 150, 1240);
+  }
+  function drawLeaf(x, y, scale) {
+    ctx.save(); ctx.translate(x, y); ctx.scale(scale, scale); ctx.rotate(-.35); ctx.strokeStyle = "rgba(70,100,65,.38)"; ctx.fillStyle = "rgba(90,115,70,.12)"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(0, 180); ctx.quadraticCurveTo(30, 70, 4, -80); ctx.stroke();
+    for (let i = 0; i < 6; i++) { const yy = 110 - i * 34, side = i % 2 ? 1 : -1; ctx.save(); ctx.translate(8, yy); ctx.rotate(side * .65); ctx.beginPath(); ctx.ellipse(side * 34, 0, 45, 16, 0, 0, TAU); ctx.fill(); ctx.stroke(); ctx.restore(); }
+    ctx.restore();
+  }
+  function lineRect(scene, line, i) { return { x: 596, y: 580 + i * 108, w: 342, size: line.size || 43 }; }
+  function drawWriting(scene, local) {
+    let active = null;
+    scene.lines.forEach((line, i) => {
+      const r = lineRect(scene, line, i), q = out(lin(local, line.at, line.duration || 1));
+      if (q <= 0) return;
+      const size = fitted(ctx, line.text, r.w, r.size, 27, line.emphasis ? 700 : 400, HAND);
+      font(ctx, size, line.emphasis ? 700 : 400, HAND); const full = ctx.measureText(line.text).width;
+      ctx.save(); ctx.beginPath(); ctx.rect(r.x - 5, r.y - size * 1.05, (full + 12) * q, size * 1.45); ctx.clip();
+      ctx.fillStyle = C.ink; ctx.globalAlpha = .92; ctx.fillText(line.text, r.x, r.y);
+      if (line.emphasis) { ctx.globalAlpha = .22; ctx.fillText(line.text, r.x + 1, r.y + 1); }
+      ctx.restore();
+      if (q < 1 || local < line.at + (line.duration || 1) + .32) active = { x: r.x + full * q, y: r.y - size * (.35 + .15 * Math.sin(q * 18)), angle: .72 };
+    });
+    return active;
+  }
+  function drawPen(pose, local) {
+    const p = pose || { x: 825, y: 1390, angle: .48 };
+    ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.angle);
+    ctx.save(); ctx.translate(12, 15); ctx.filter = "blur(5px)"; ctx.fillStyle = "rgba(0,0,0,.32)"; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(370, -13); ctx.lineTo(370, 13); ctx.closePath(); ctx.fill(); ctx.restore();
+    let g = ctx.createLinearGradient(0, -12, 0, 12); g.addColorStop(0, "#e2e5e8"); g.addColorStop(.45, "#777e87"); g.addColorStop(1, "#252a30"); ctx.fillStyle = g;
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(48, -11); ctx.lineTo(66, -9); ctx.lineTo(66, 9); ctx.lineTo(48, 11); ctx.closePath(); ctx.fill();
+    g = ctx.createLinearGradient(0, -16, 0, 16); g.addColorStop(0, "#111820"); g.addColorStop(.35, "#4c5b6c"); g.addColorStop(.48, "#18222d"); g.addColorStop(1, "#070b10"); ctx.fillStyle = g; ctx.fillRect(62, -13, 320, 26);
+    ctx.fillStyle = C.accent; ctx.fillRect(72, -14, 13, 28); ctx.fillRect(330, -14, 9, 28); ctx.fillStyle = "rgba(255,255,255,.22)"; ctx.fillRect(86, -8, 230, 2);
+    ctx.restore();
+  }
+  function tearPath(x, y, r, seed) {
+    ctx.beginPath();
+    for (let i = 0; i <= 64; i++) { const a = i / 64 * TAU, rr = r * (1 + .055 * Math.sin(a * 5 + seed) + .035 * Math.sin(a * 9 + seed * 2)); const px = x + Math.cos(a) * rr, py = y + Math.sin(a) * rr * .82; i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); }
+    ctx.closePath();
+  }
+  function drawTear(scene, local) {
+    if (!scene.tear) return; const e = scene.tear, q = out(lin(local, e.at, 1.7)); if (q <= 0) return;
+    const r = e.radius * q; ctx.save(); tearPath(e.x, e.y, r, cfg.seed % 17); ctx.clip();
+    ctx.fillStyle = `rgba(115,137,158,${.15 + .13 * q})`; ctx.fillRect(e.x - r, e.y - r, r * 2, r * 2);
+    ctx.filter = `blur(${2 + q * 5}px)`; ctx.fillStyle = `rgba(38,61,99,${.28 * q})`;
+    scene.lines.forEach((line, i) => { if (local >= line.at) { const rr = lineRect(scene, line, i); font(ctx, line.size || 43, line.emphasis ? 700 : 400, HAND); ctx.fillText(line.text, rr.x, rr.y); } });
+    ctx.restore();
+    ctx.save(); tearPath(e.x, e.y, r, cfg.seed % 17); ctx.strokeStyle = `rgba(38,61,99,${.28 * q})`; ctx.lineWidth = 3; ctx.filter = "blur(2px)"; ctx.stroke(); ctx.restore();
+    const shine = 1 - smooth(lin(local, e.at + .4, 1.4));
+    if (shine > 0) { ctx.save(); ctx.globalAlpha = shine * .75; ctx.fillStyle = "#fff8e8"; ctx.beginPath(); ctx.ellipse(e.x - r * .25, e.y - r * .24, r * .20, r * .07, -.5, 0, TAU); ctx.fill(); ctx.restore(); }
+  }
+  function drawWorld(scene, local) {
+    const cm = scene.camera, q = smooth(local / scene.duration), z = mix(cm.zoom0, cm.zoom1, q);
+    ctx.save(); ctx.translate(W / 2, H / 2); ctx.rotate(cm.rotation + Math.sin(local * .35) * .002); ctx.scale(z, z); ctx.translate(-W / 2, -900);
+    ctx.drawImage(desk, -180, -220, W + 360, H + 440);
+    ctx.save(); ctx.shadowColor = "rgba(0,0,0,.48)"; ctx.shadowBlur = 35; ctx.fillStyle = "#b7a795"; ctx.beginPath(); ctx.arc(105, 260, 92, 0, TAU); ctx.fill(); ctx.restore();
+    ctx.fillStyle = "#4a2c1a"; ctx.beginPath(); ctx.arc(105, 260, 73, 0, TAU); ctx.fill(); ctx.strokeStyle = "rgba(255,235,205,.35)"; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(105, 260, 82, 3.4, 5.6); ctx.stroke();
+    drawBookBase(scene); const pose = drawWriting(scene, local); drawTear(scene, local); drawPen(pose, local);
+    ctx.restore();
+  }
+  function drawBrand() {
+    const brand = cfg.brand || { text: "AuraMate 灵伴", mark: "A" }; ctx.save();
+    font(ctx, 27, 700, SANS); const tw = ctx.measureText(brand.text).width, iw = 48, w = iw + 14 + tw + 36, x = W - 56 - w;
+    round(ctx, x, 42, w, 74, 18); ctx.fillStyle = "rgba(246,237,218,.92)"; ctx.fill(); ctx.strokeStyle = "rgba(70,45,30,.25)"; ctx.lineWidth = 1.5; ctx.stroke();
+    if (logoImage) { const iw2 = logoImage.naturalWidth, ih2 = logoImage.naturalHeight, s = Math.min(48 / iw2, 48 / ih2); ctx.drawImage(logoImage, x + 18 + (48 - iw2 * s) / 2, 55 + (48 - ih2 * s) / 2, iw2 * s, ih2 * s); }
+    else { round(ctx, x + 18, 55, 48, 48, 12); ctx.fillStyle = C.ink; ctx.fill(); font(ctx, 26, 700, SERIF); ctx.fillStyle = C.paper; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(brand.mark || "A", x + 42, 80); }
+    font(ctx, 27, 700, SANS); ctx.fillStyle = C.ink; ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.fillText(brand.text, x + 80, 80); ctx.restore();
+  }
+  function drawDisclaimer() {
+    ctx.save(); round(ctx, 92, 1770, 896, 72, 18); ctx.fillStyle = "rgba(22,14,10,.72)"; ctx.fill();
+    fitted(ctx, cfg.disclaimer, 830, 22, 16, 600, SANS); ctx.fillStyle = "#eadfc9"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(cfg.disclaimer, W / 2, 1807); ctx.restore();
+  }
+  function draw(t) {
+    reset(); ctx.fillStyle = "#170e0a"; ctx.fillRect(0, 0, W, H);
+    const { scene, index, local } = sceneAt(t), enter = out(lin(local, 0, .45));
+    ctx.save(); ctx.globalAlpha = index === 0 ? enter : .35 + .65 * enter; ctx.translate(0, (1 - enter) * 30); drawWorld(scene, local); ctx.restore();
+    const light = ctx.createRadialGradient(280, 420, 80, 350, 650, 1280); light.addColorStop(0, "rgba(255,220,165,.14)"); light.addColorStop(.55, "rgba(40,20,12,.06)"); light.addColorStop(1, "rgba(5,2,1,.58)"); ctx.fillStyle = light; ctx.fillRect(0, 0, W, H);
+    drawBrand(); drawDisclaimer(); reset();
+  }
+  function loadLogo() {
+    const src = cfg.brand && cfg.brand.logo; if (!src) return Promise.resolve(null);
+    if (/^(?:[a-z][a-z\d+.-]*:|\/|\\)/i.test(src)) return Promise.reject(new Error("brand.logo must be a local relative path"));
+    return new Promise((resolve, reject) => { const img = new Image(); img.onload = () => resolve(img); img.onerror = () => reject(new Error("Unable to load brand.logo: " + src)); img.src = src; });
+  }
+  const ready = (async () => {
+    const sample = cfg.scenes.map(s => s.title + s.note + s.lines.map(l => l.text).join("")).join("") + "AuraMate 灵伴";
+    await Promise.all([document.fonts.load('400 46px "Kaiti SC"', sample), document.fonts.load('700 28px "PingFang SC"', sample)]);
+    await document.fonts.ready; logoImage = await loadLogo(); buildTextures(); draw(0);
+  })();
+  window.STYLE = { width: W, height: H, outputWidth: 1080, outputHeight: 1920, duration: cfg.duration, ready, render: async t => { await ready; const n = Number(t); draw(clamp(Number.isFinite(n) ? n : 0, 0, cfg.duration)); } };
+})();
+</script>
+</body>
+</html>
